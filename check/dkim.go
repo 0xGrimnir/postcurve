@@ -99,11 +99,12 @@ func (ck *Checker) CheckDKIM(ctx context.Context, domain string) Section {
 	d := DKIMDetails{Domain: domain, Checked: len(dkimSelectors)}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
+	sem := make(chan struct{}, 4) // keep the DNS burst per check small
 	for _, sel := range dkimSelectors {
 		wg.Add(1)
 		go func(sel string) {
 			defer wg.Done()
+			defer func() { recovered("DKIM lookup", recover()) }()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			recs, _, err := queryDNS(ctx, ck.DNS, sel+"._domainkey."+domain, typeTXT)

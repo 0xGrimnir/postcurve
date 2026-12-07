@@ -348,6 +348,7 @@ func (ck *Checker) CheckVPN(ctx context.Context, zone string) Section {
 		wg.Add(1)
 		go func(name string) {
 			defer wg.Done()
+			defer func() { recovered("VPN name lookup", recover()) }()
 			if ip, err := ck.Guard.Resolve(ctx, name); err == nil {
 				mu.Lock()
 				found = append(found, cand{name, ip})
@@ -370,6 +371,11 @@ func (ck *Checker) CheckVPN(ctx context.Context, zone string) Section {
 		wg.Add(1)
 		go func(i int, c cand) {
 			defer wg.Done()
+			defer func() {
+				if recovered("IKEv2 probe", recover()) {
+					d.Gateways[i] = VPNGateway{Host: c.name, Note: "the probe failed unexpectedly"}
+				}
+			}()
 			d.Gateways[i] = ck.ProbeIKE(ctx, c.ip, c.name)
 		}(i, c)
 	}

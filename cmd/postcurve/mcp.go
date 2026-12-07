@@ -108,7 +108,11 @@ func cmdMCP(ctx context.Context) int {
 				fail(req.ID, -32602, "invalid params")
 				continue
 			}
-			res, err := callTool(ctx, ck, p.Name, p.Arguments)
+			var res any
+			var err error
+			if perr := check.Safely("tool "+p.Name, func() { res, err = callTool(ctx, ck, p.Name, p.Arguments) }); perr != nil {
+				err = perr
+			}
 			if err != nil {
 				reply(req.ID, map[string]any{"isError": true, "content": []map[string]string{{"type": "text", "text": err.Error()}}})
 				continue

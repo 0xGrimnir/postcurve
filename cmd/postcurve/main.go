@@ -168,7 +168,10 @@ func run(ctx context.Context, ck *check.Checker, hosts []check.Summary, n int, e
 			defer wg.Done()
 			for i := range work {
 				c, cancel := context.WithTimeout(ctx, 45*time.Second)
-				res := ck.Check(c, hosts[i].Host)
+				var res *check.Result
+				if err := check.Safely("check of "+hosts[i].Host, func() { res = ck.Check(c, hosts[i].Host) }); err != nil || res == nil {
+					res = &check.Result{Host: hosts[i].Host, Verdict: "error", Summary: "We couldn't check this host.", Error: "the check failed unexpectedly", Findings: []check.Finding{}}
+				}
 				cancel()
 				mu.Lock()
 				emit(i, res)

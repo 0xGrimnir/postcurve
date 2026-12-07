@@ -104,6 +104,8 @@ type server struct {
 	dataDir string
 	admin   string
 	sem     chan struct{}
+	heavy   chan struct{} // domain checks: each one fans out to dozens of connections
+	ctSem   chan struct{} // Certificate Transparency searches: large downloads
 	saveMu  sync.Mutex
 
 	limCheck, limDomain, limBulk, limDiscover, limBadge, limForm, limKeys *limiter
@@ -132,6 +134,7 @@ func main() {
 		}
 	}
 	ck := check.New(roots, &check.Guard{AllowPrivate: os.Getenv("ALLOW_PRIVATE") == "1", Resolver: net.DefaultResolver})
+	trustedIPHeader = os.Getenv("TRUST_PROXY_HEADER")
 	ck.Port = env("CHECK_PORT", "443")
 	ck.SMTPPort = env("SMTP_PORT", "25")
 	if v := os.Getenv("CT_SOURCE"); v != "" {
@@ -149,6 +152,8 @@ func main() {
 		dataDir:     env("DATA_DIR", "./data"),
 		admin:       os.Getenv("ADMIN_TOKEN"),
 		sem:         make(chan struct{}, 32),
+		heavy:       make(chan struct{}, 6),
+		ctSem:       make(chan struct{}, 2),
 		limCheck:    newLimiter(10, 6),
 		limDomain:   newLimiter(6, 4),
 		limBulk:     newLimiter(0.3, 2), // two bulk runs, then one every ~3 minutes
@@ -211,15 +216,33 @@ func (s *server) cors(next http.Handler) http.Handler {
 	})
 }
 
+// trustedIPHeader names a header that the proxy in front of the API sets and
+// that clients can't forge (Fly-Client-IP on Fly). Empty means the API is
+// reached directly, so only the connection's own address is trusted.
+var trustedIPHeader = ""
+
+// clientIP is what rate limits count against. A header is believed only when
+// TRUST_PROXY_HEADER names it; otherwise anyone could pick their own address.
+// IPv6 addresses are grouped by /64, since one user usually holds a whole /64.
 func clientIP(r *http.Request) string {
-	if v := r.Header.Get("Fly-Client-IP"); v != "" {
-		return v
+	var ip net.IP
+	if trustedIPHeader != "" {
+		ip = net.ParseIP(strings.TrimSpace(r.Header.Get(trustedIPHeader)))
 	}
-	if v := r.Header.Get("CF-Connecting-IP"); v != "" {
-		return v
+	if ip == nil {
+		h, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			h = r.RemoteAddr
+		}
+		ip = net.ParseIP(h)
 	}
-	h, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return h
+	if ip == nil {
+		return r.RemoteAddr
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -259,8 +282,28 @@ func (st *streamer) step(name, detail string) {
 	st.send(map[string]string{"event": "step", "step": name, "detail": detail})
 }
 
+// writeOrStream reports an error as JSON, or as a stream event once streaming has started.
+func writeOrStream(w http.ResponseWriter, st *streamer, code int, msg string) {
+	if st != nil {
+		st.send(map[string]string{"event": "error", "error": msg})
+		return
+	}
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
 func tooMany(w http.ResponseWriter) {
 	writeJSON(w, 429, map[string]string{"error": "Too many requests from your network. Give it a minute."})
+}
+
+// acquire waits for room in a limited pool, answering 503 if none frees up.
+func acquire(w http.ResponseWriter, pool chan struct{}, wait time.Duration) (func(), bool) {
+	select {
+	case pool <- struct{}{}:
+		return func() { <-pool }, true
+	case <-time.After(wait):
+		writeJSON(w, 503, map[string]string{"error": "We're busy right now. Try again in a moment."})
+		return nil, false
+	}
 }
 
 // slot waits for a worker slot so the server never runs too many checks at once.
@@ -278,7 +321,16 @@ func (s *server) httpsCheck(ctx context.Context, host string, fresh bool) *check
 	if c, ok := s.checks.get(host); ok && !fresh {
 		return c
 	}
-	res := s.ck.Check(ctx, host)
+	return s.runCheck(ctx, host, nil)
+}
+
+// runCheck runs one HTTPS check, turning a panic into an error result and
+// caching good results.
+func (s *server) runCheck(ctx context.Context, host string, progress check.Progress) *check.Result {
+	var res *check.Result
+	if err := check.Safely("check of "+host, func() { res = s.ck.CheckProgress(ctx, host, progress) }); err != nil || res == nil {
+		return &check.Result{Host: host, CheckedAt: time.Now().UTC(), Verdict: "error", Summary: "We couldn't check this host.", Error: "the check failed unexpectedly", Findings: []check.Finding{}}
+	}
 	if res.Verdict != "error" {
 		s.checks.put(host, res)
 	}
@@ -318,10 +370,7 @@ func (s *server) handleCheck(w http.ResponseWriter, r *http.Request) {
 		st = newStreamer(w)
 		progress = st.step
 	}
-	res := s.ck.CheckProgress(ctx, host, progress)
-	if res.Verdict != "error" {
-		s.checks.put(host, res)
-	}
+	res := s.runCheck(ctx, host, progress)
 	log.Printf("check host=%s verdict=%s p256ca=%s", host, res.Verdict, res.P256CA)
 	if st != nil {
 		st.send(map[string]any{"event": "result", "result": res})
@@ -354,6 +403,11 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	hdone, ok := acquire(w, s.heavy, 20*time.Second)
+	if !ok {
+		return
+	}
+	defer hdone()
 	ctx, cancel := context.WithTimeout(r.Context(), 75*time.Second)
 	defer cancel()
 	var st *streamer
@@ -362,7 +416,11 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		st = newStreamer(w)
 		progress = st.step
 	}
-	rep := s.ck.CheckDomainProgress(ctx, host, check.AllDomainChecks, progress)
+	var rep *check.DomainReport
+	if err := check.Safely("domain check of "+host, func() { rep = s.ck.CheckDomainProgress(ctx, host, check.AllDomainChecks, progress) }); err != nil || rep == nil {
+		writeOrStream(w, st, 500, "The check failed unexpectedly. Try again later.")
+		return
+	}
 	s.domains.put(host, rep)
 	if st != nil {
 		st.send(map[string]any{"event": "result", "result": rep})
@@ -421,7 +479,11 @@ func (s *server) handleBulk(w http.ResponseWriter, r *http.Request) {
 					out[i] = check.Summary{Host: hosts[i], Verdict: "error", Error: "timed out"}
 					continue
 				}
-				out[i] = check.Summarize(s.httpsCheck(ctx, hosts[i], false))
+				var sum check.Summary
+				if err := check.Safely("bulk check", func() { sum = check.Summarize(s.httpsCheck(ctx, hosts[i], false)) }); err != nil {
+					sum = check.Summary{Host: hosts[i], Verdict: "error", Error: "the check failed unexpectedly"}
+				}
+				out[i] = sum
 				<-s.sem
 			}
 		}()
@@ -449,6 +511,11 @@ func (s *server) handleDiscover(w http.ResponseWriter, r *http.Request) {
 		tooMany(w)
 		return
 	}
+	cdone, ok := acquire(w, s.ctSem, 20*time.Second)
+	if !ok {
+		return
+	}
+	defer cdone()
 	d, err := check.Discover(r.Context(), host, 200)
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})

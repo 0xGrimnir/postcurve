@@ -39,10 +39,10 @@ func dnskeyRSABits(pub []byte) int {
 	if el == 0 {
 		el, off = int(pub[1])<<8|int(pub[2]), 3
 	}
-	mod := pub[off+el:]
-	if off+el > len(pub) || len(mod) == 0 {
-		return 0
+	if off > len(pub) || el >= len(pub)-off {
+		return 0 // exponent runs past the key: malformed
 	}
+	mod := pub[off+el:]
 	return new(big.Int).SetBytes(mod).BitLen()
 }
 

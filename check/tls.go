@@ -354,6 +354,7 @@ func (ck *Checker) probeExtras(ctx context.Context, ip net.IP, host string, r *R
 		wg.Add(1)
 		go func(i int, v uint16) {
 			defer wg.Done()
+			defer func() { recovered("TLS version probe", recover()) }()
 			cfg := &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: v, MaxVersion: v}
 			if v < tls.VersionTLS12 {
 				// Old versions need old cipher suites to have any chance of completing.
@@ -376,6 +377,7 @@ func (ck *Checker) probeExtras(ctx context.Context, ip net.IP, host string, r *R
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
+			defer func() { recovered("key-exchange group probe", recover()) }()
 			if ok := ck.tryGroup(ctx, ip, host, groupNames[i].ID); ok != nil && *ok {
 				mu.Lock()
 				okGrp[i] = true
@@ -386,6 +388,13 @@ func (ck *Checker) probeExtras(ctx context.Context, ip net.IP, host string, r *R
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer func() {
+			if recovered("HTTP/3 probe", recover()) {
+				mu.Lock()
+				r.HTTP3 = &H3Info{Error: "the HTTP/3 probe failed unexpectedly"}
+				mu.Unlock()
+			}
+		}()
 		h3 := ck.ProbeHTTP3(ctx, ip, host)
 		if h3 != nil {
 			h3.Advertised = strings.Contains(r.AltSvc, "h3")

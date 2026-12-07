@@ -101,6 +101,7 @@ func (ck *Checker) CheckAccountKeys(ctx context.Context, provider, user string) 
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		defer func() { recovered("SSH key lookup", recover()) }()
 		b, code, err := plainGet(ctx, base+"/"+url.PathEscape(user)+".keys")
 		if err != nil || code != 200 {
 			if code == 404 {
@@ -120,6 +121,7 @@ func (ck *Checker) CheckAccountKeys(ctx context.Context, provider, user string) 
 	}()
 	go func() {
 		defer wg.Done()
+		defer func() { recovered("PGP key lookup", recover()) }()
 		b, code, err := plainGet(ctx, base+"/"+url.PathEscape(user)+".gpg")
 		if err != nil || code != 200 {
 			return
@@ -165,6 +167,7 @@ func (ck *Checker) CheckEmailKeys(ctx context.Context, email string) (*KeysRepor
 		wg.Add(1)
 		go func(label, u string) {
 			defer wg.Done()
+			defer func() { recovered("WKD lookup", recover()) }()
 			var b []byte
 			err := ck.getBytes(ctx, u, &b)
 			if err != nil || len(b) == 0 {
@@ -185,6 +188,7 @@ func (ck *Checker) CheckEmailKeys(ctx context.Context, email string) (*KeysRepor
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer func() { recovered("keyserver lookup", recover()) }()
 		b, code, err := plainGet(ctx, KeyserverBase+"/vks/v1/by-email/"+url.PathEscape(addr))
 		if err != nil || code != 200 {
 			return
@@ -284,9 +288,15 @@ func ParseAuthorizedKeys(text, source string) []PublicKey {
 			continue
 		}
 		// authorized_keys lines may start with options; find the key type.
+		isType := func(s string) bool {
+			return strings.HasPrefix(s, "ssh-") || strings.HasPrefix(s, "ecdsa-") || strings.HasPrefix(s, "sk-")
+		}
 		i := 0
-		for i < len(f)-1 && !strings.HasPrefix(f[i], "ssh-") && !strings.HasPrefix(f[i], "ecdsa-") && !strings.HasPrefix(f[i], "sk-") {
+		for i < len(f) && !isType(f[i]) {
 			i++
+		}
+		if i+1 >= len(f) {
+			continue // no key type, or nothing after it
 		}
 		blob, err := base64.StdEncoding.DecodeString(f[i+1])
 		if err != nil {

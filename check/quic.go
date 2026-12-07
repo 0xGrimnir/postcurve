@@ -390,15 +390,27 @@ func openDatagram(dg []byte, k *quicKeys, cs *cryptoStream) (quicResponse, strin
 			if err != nil {
 				return resp, closed, err
 			}
+			// Lengths come from the network: check them before using them.
+			if tl > uint64(len(dg)-off-n) {
+				return resp, closed, errors.New("token runs past the packet")
+			}
 			off += n + int(tl)
+		}
+		if off >= len(dg) {
+			return resp, closed, errors.New("short header")
 		}
 		length, n, err := readVarint(dg[off:])
 		if err != nil {
 			return resp, closed, err
 		}
 		off += n
+		if length > uint64(len(dg)-off) {
+			return resp, closed, errors.New("short packet")
+		}
 		pnOff, end := off, off+int(length)
-		if end > len(dg) || pnOff+20 > len(dg) {
+		// Room for a sample (pnOff+4..pnOff+20), the longest packet number and
+		// the 16-byte AEAD tag, so every slice below stays in bounds.
+		if pnOff+20 > len(dg) || end < pnOff+4+16 {
 			return resp, closed, errors.New("short packet")
 		}
 		if ptype != 0 {

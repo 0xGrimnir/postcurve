@@ -88,36 +88,43 @@ func (ck *Checker) CheckDomainProgress(ctx context.Context, host string, opt Dom
 	var pmu sync.Mutex
 	rep := &DomainReport{Host: host, CheckedAt: time.Now().UTC()}
 	rep.Zone = ck.ZoneApex(ctx, host)
-	jobs := []func() Section{
-		func() Section { return ck.CheckDNSSEC(ctx, rep.Zone) },
-		func() Section { return ck.CheckCAA(ctx, host, rep.Zone) },
-		func() Section { return ck.CheckMail(ctx, host, rep.Zone) },
-		func() Section { return ck.CheckDKIM(ctx, rep.Zone) },
-		func() Section { return ck.CheckSigningKeys(ctx, host) },
+	type job struct {
+		id, title string
+		fn        func() Section
+	}
+	jobs := []job{
+		{"dnssec", "DNSSEC", func() Section { return ck.CheckDNSSEC(ctx, rep.Zone) }},
+		{"caa", "Certificate authority rules (CAA)", func() Section { return ck.CheckCAA(ctx, host, rep.Zone) }},
+		{"mail", "Mail servers (SMTP)", func() Section { return ck.CheckMail(ctx, host, rep.Zone) }},
+		{"dkim", "Email signing keys (DKIM)", func() Section { return ck.CheckDKIM(ctx, rep.Zone) }},
+		{"signing", "Login signing keys (OpenID Connect)", func() Section { return ck.CheckSigningKeys(ctx, host) }},
 	}
 	if opt.SSH {
-		jobs = append(jobs, func() Section { return ck.CheckSSH(ctx, host) })
+		jobs = append(jobs, job{"ssh", "SSH", func() Section { return ck.CheckSSH(ctx, host) }})
 	}
 	if opt.Services {
-		jobs = append(jobs, func() Section { return ck.CheckServices(ctx, host) })
+		jobs = append(jobs, job{"services", "Other TLS services", func() Section { return ck.CheckServices(ctx, host) }})
 	}
 	if opt.VPN {
-		jobs = append(jobs, func() Section { return ck.CheckVPN(ctx, rep.Zone) })
+		jobs = append(jobs, job{"vpn", "VPN gateways (IKEv2)", func() Section { return ck.CheckVPN(ctx, rep.Zone) }})
 	}
 	rep.Sections = make([]Section, len(jobs))
 	var wg sync.WaitGroup
-	for i, fn := range jobs {
+	for i, j := range jobs {
 		wg.Add(1)
-		go func(i int, fn func() Section) {
+		go func(i int, j job) {
 			defer wg.Done()
-			sec := fn()
+			var sec Section
+			if err := safely(j.id+" check", func() { sec = j.fn() }); err != nil {
+				sec = failedSection(j.id, j.title)
+			}
 			rep.Sections[i] = sec
 			if progress != nil {
 				pmu.Lock()
 				progress(sec.ID, sec.Status)
 				pmu.Unlock()
 			}
-		}(i, fn)
+		}(i, j)
 	}
 	wg.Wait()
 	return rep

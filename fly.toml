@@ -9,6 +9,8 @@ primary_region = "ord"   # Chicago
   # Your website's address(es), comma-separated. Only these may call the API from a browser.
   ALLOWED_ORIGINS = "https://postcurve.dev,https://www.postcurve.dev"
   DATA_DIR = "/data"
+  # Fly's proxy sets Fly-Client-IP on every request; rate limits count against it.
+  TRUST_PROXY_HEADER = "Fly-Client-IP"
 
 [[mounts]]
   source = "ccdata"

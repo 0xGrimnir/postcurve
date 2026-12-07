@@ -129,6 +129,11 @@ func (ck *Checker) CheckServices(ctx context.Context, host string) Section {
 		wg.Add(1)
 		go func(i int, port, name, mode string) {
 			defer wg.Done()
+			defer func() {
+				if recovered("TLS service probe", recover()) {
+					d.Services[i] = TLSService{Port: port, Name: name, Error: "the probe failed unexpectedly"}
+				}
+			}()
 			d.Services[i] = ck.probeService(ctx, ip, host, port, name, mode)
 		}(i, p.port, p.name, p.mode)
 	}

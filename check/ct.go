@@ -157,6 +157,7 @@ func (ck *Checker) IssuerKeys(ctx context.Context, d *Discovery, limit int) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() { recovered("issuer key lookup", recover()) }()
 			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			defer cancel()
 			ca, err := ck.issuerCert(ctx, is.sample)

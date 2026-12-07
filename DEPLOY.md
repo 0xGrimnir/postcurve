@@ -33,8 +33,13 @@ PostCurve has two parts:
 | `ALLOWED_ORIGINS` | `*` | Origins allowed to call the API from a browser |
 | `DATA_DIR` | `./data` | Where interest-form submissions are stored |
 | `ADMIN_TOKEN` | (none) | Bearer token for `GET /api/admin/interest` |
+| `TRUST_PROXY_HEADER` | (none) | A client-IP header set by the proxy in front of the API, which clients can't forge. Set to `Fly-Client-IP` on Fly (already in `fly.toml`). Leave it empty when the API is reached directly: rate limits then use the connection's own address. |
+| `API_ISSUER` | `https://api.postcurve.dev` | Issuer named in signed results |
+| `GITHUB_URL`, `GITLAB_URL` | github.com, gitlab.com | For key checks against GitHub Enterprise or self-managed GitLab |
 | `CT_SOURCE` | `https://crt.sh/` | Certificate Transparency search endpoint |
 | `POSTCURVE_RESOLVER` | from `/etc/resolv.conf` | DNS resolver for the DNSSEC queries |
+
+Never put `TRUST_PROXY_HEADER` on a server that clients can reach without going through that proxy: anyone could then choose their own address and skip rate limits.
 
 Mail checks need outbound port 25. Many hosts block it, and when they do, the mail section reports that the servers couldn't be reached.
 
