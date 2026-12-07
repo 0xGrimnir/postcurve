@@ -207,6 +207,37 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// streamer writes newline-delimited JSON events, for clients that ask with ?stream=1.
+type streamer struct {
+	w  http.ResponseWriter
+	f  http.Flusher
+	mu sync.Mutex
+}
+
+func newStreamer(w http.ResponseWriter) *streamer {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	f, _ := w.(http.Flusher)
+	st := &streamer{w: w, f: f}
+	st.send(map[string]string{"event": "start"})
+	return st
+}
+
+func (st *streamer) send(v any) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_ = json.NewEncoder(st.w).Encode(v)
+	if st.f != nil {
+		st.f.Flush()
+	}
+}
+
+func (st *streamer) step(name, detail string) {
+	st.send(map[string]string{"event": "step", "step": name, "detail": detail})
+}
+
 func tooMany(w http.ResponseWriter) {
 	writeJSON(w, 429, map[string]string{"error": "Too many requests from your network. Give it a minute."})
 }
@@ -240,7 +271,12 @@ func (s *server) handleCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fresh := r.URL.Query().Get("fresh") == "1"
+	stream := r.URL.Query().Get("stream") == "1"
 	if c, ok := s.checks.get(host); ok && !fresh {
+		if stream {
+			newStreamer(w).send(map[string]any{"event": "result", "cached": true, "result": c})
+			return
+		}
 		writeJSON(w, 200, c)
 		return
 	}
@@ -255,8 +291,21 @@ func (s *server) handleCheck(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	res := s.httpsCheck(ctx, host, true)
+	var st *streamer
+	var progress check.Progress
+	if stream {
+		st = newStreamer(w)
+		progress = st.step
+	}
+	res := s.ck.CheckProgress(ctx, host, progress)
+	if res.Verdict != "error" {
+		s.checks.put(host, res)
+	}
 	log.Printf("check host=%s verdict=%s p256ca=%s", host, res.Verdict, res.P256CA)
+	if st != nil {
+		st.send(map[string]any{"event": "result", "result": res})
+		return
+	}
 	writeJSON(w, 200, res)
 }
 
@@ -266,7 +315,12 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
+	stream := r.URL.Query().Get("stream") == "1"
 	if c, ok := s.domains.get(host); ok {
+		if stream {
+			newStreamer(w).send(map[string]any{"event": "result", "cached": true, "result": c})
+			return
+		}
 		writeJSON(w, 200, c)
 		return
 	}
@@ -281,8 +335,18 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	rep := s.ck.CheckDomain(ctx, host, check.DomainOptions{}) // SSH stays CLI-only
+	var st *streamer
+	var progress check.Progress
+	if stream {
+		st = newStreamer(w)
+		progress = st.step
+	}
+	rep := s.ck.CheckDomainProgress(ctx, host, check.DomainOptions{}, progress) // SSH stays CLI-only
 	s.domains.put(host, rep)
+	if st != nil {
+		st.send(map[string]any{"event": "result", "result": rep})
+		return
+	}
 	writeJSON(w, 200, rep)
 }
 

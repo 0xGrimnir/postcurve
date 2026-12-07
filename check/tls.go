@@ -163,8 +163,22 @@ func (ck *Checker) dial(ctx context.Context, ip net.IP, host string, cfg *tls.Co
 	return c, nil
 }
 
+// Progress receives named steps while a check runs, so callers can show live
+// progress: "resolve", "handshake", "chain", "pq" (and section IDs for domain checks).
+type Progress func(step, detail string)
+
 // Check runs the handful of handshakes a browser visit would make.
 func (ck *Checker) Check(ctx context.Context, host string) *Result {
+	return ck.CheckProgress(ctx, host, nil)
+}
+
+// CheckProgress is Check with live progress reports.
+func (ck *Checker) CheckProgress(ctx context.Context, host string, progress Progress) *Result {
+	step := func(name, detail string) {
+		if progress != nil {
+			progress(name, detail)
+		}
+	}
 	r := &Result{Host: host, CheckedAt: time.Now().UTC(), Findings: []Finding{}}
 
 	ip, err := ck.Guard.Resolve(ctx, host)
@@ -174,6 +188,7 @@ func (ck *Checker) Check(ctx context.Context, host string) *Result {
 		return r
 	}
 	r.IP = ip.String()
+	step("resolve", r.IP)
 
 	// 1. Ordinary handshake (Go's defaults offer hybrid ML-KEM first, like Chrome).
 	base := &tls.Config{
@@ -190,6 +205,7 @@ func (ck *Checker) Check(ctx context.Context, host string) *Result {
 	}
 	st := conn.ConnectionState()
 	r.TLSVer = tlsVersionName(st.Version)
+	step("handshake", r.TLSVer)
 	r.Server, r.CDN = probeHTTP(conn, host)
 	conn.Close()
 
@@ -221,6 +237,8 @@ func (ck *Checker) Check(ctx context.Context, host string) *Result {
 		r.Paths = append(r.Paths, p)
 	}
 
+	step("chain", fmt.Sprintf("%d certificates", len(st.PeerCertificates)))
+
 	// 3. Hybrid post-quantum key exchange: offer ONLY X25519MLKEM768.
 	pq := &tls.Config{
 		ServerName:         host,
@@ -237,6 +255,14 @@ func (ck *Checker) Check(ctx context.Context, host string) *Result {
 		r.HybridPQ = &f
 	}
 
+	switch {
+	case r.HybridPQ == nil:
+		step("pq", "unknown")
+	case *r.HybridPQ:
+		step("pq", "supported")
+	default:
+		step("pq", "not supported")
+	}
 	ck.evaluate(r, leaf, chains, verr)
 	return r
 }

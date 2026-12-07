@@ -75,6 +75,12 @@ type DomainOptions struct {
 
 // CheckDomain runs the DNSSEC, mail and signing-key checks (and SSH if asked) in parallel.
 func (ck *Checker) CheckDomain(ctx context.Context, host string, opt DomainOptions) *DomainReport {
+	return ck.CheckDomainProgress(ctx, host, opt, nil)
+}
+
+// CheckDomainProgress is CheckDomain, reporting each section as it finishes.
+func (ck *Checker) CheckDomainProgress(ctx context.Context, host string, opt DomainOptions, progress Progress) *DomainReport {
+	var pmu sync.Mutex
 	rep := &DomainReport{Host: host, CheckedAt: time.Now().UTC()}
 	rep.Zone = ck.ZoneApex(ctx, host)
 	jobs := []func() Section{
@@ -91,7 +97,13 @@ func (ck *Checker) CheckDomain(ctx context.Context, host string, opt DomainOptio
 		wg.Add(1)
 		go func(i int, fn func() Section) {
 			defer wg.Done()
-			rep.Sections[i] = fn()
+			sec := fn()
+			rep.Sections[i] = sec
+			if progress != nil {
+				pmu.Lock()
+				progress(sec.ID, sec.Status)
+				pmu.Unlock()
+			}
 		}(i, fn)
 	}
 	wg.Wait()

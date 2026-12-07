@@ -22,7 +22,7 @@
 <meta name="twitter:title" content="PostCurve: Will Chrome still trust your site on 15 March 2027?">
 <meta name="twitter:description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
 <meta name="twitter:image" content="https://postcurve.dev/og.png">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#141413">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
@@ -193,6 +193,7 @@
               <button class="btn" type="submit" id="go-one">Check</button>
             </div>
             <p class="hint">Free and open source. About as much traffic as one browser visit.</p>
+            <div class="recent" id="recent" hidden></div>
           </form>
 
           <form class="panel" id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" hidden novalidate>
@@ -218,7 +219,7 @@
     </div>
   </section>
 
-  <div class="wrap"><div id="result" class="results" aria-live="polite"></div></div>
+  <div class="wrap result-wrap"><div id="result" class="results" aria-live="polite"></div></div>
 
   <section class="section" id="at-a-glance" aria-labelledby="glance-title">
     <div class="wrap">

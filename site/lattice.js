@@ -105,7 +105,7 @@
       ctx.lineWidth = 1.6;
       for (e = 0; e < basis.length; e++) {
         a = proj[basis[e][0]]; b = proj[basis[e][1]];
-        ctx.strokeStyle = "rgba(236,235,230," + 0.85 * settled + ")";
+        ctx.strokeStyle = "rgba(217,167,240," + 0.95 * settled + ")";
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
     }

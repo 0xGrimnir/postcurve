@@ -4,8 +4,8 @@
   "description": "Check Chrome's 15 March 2027 P-256 CA cutoff and post-quantum readiness.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#141413",
+  "theme_color": "#141413",
   "icons": [
     {
       "src": "/icon-192.png",
