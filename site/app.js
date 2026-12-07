@@ -123,6 +123,7 @@
       '<button class="linkbtn" type="button" data-act="recheck" data-host="' + esc(r.host) + '">Check again</button></div></div></div>';
     if (v !== "error") {
       html += chainHTML(r) + findingsHTML(r.findings, "What we found") +
+        '<p class="hint" style="margin:-40px 0 64px">Why this matters: <a href="/chrome-p256-ca-distrust/">Chrome\'s P-256 CA distrust, explained</a>.</p>' +
         '<div class="block" id="beyond-result"><div class="block-head"><h3>Beyond HTTPS</h3><p>DNSSEC, mail servers and login signing keys</p></div>' +
         '<div class="pending"><span class="spinner" aria-hidden="true"></span>Checking the rest of ' + esc(r.host) + "</div></div>" +
         badgeHTML(r.host);
@@ -160,7 +161,10 @@
     busy(btn, true, "Checking");
     out.innerHTML = "";
     api("/api/check?host=" + encodeURIComponent(host) + (fresh ? "&fresh=1" : ""))
-      .then(function (r) { renderOne(r); setParam("host", r.host); scrollToResult(); })
+      .then(function (r) {
+        renderOne(r); setParam("host", r.host); scrollToResult();
+        document.title = r.host + ": " + (headline[r.verdict] || "checked").replace(/\.$/, "") + " — PostCurve";
+      })
       .catch(function (e) { setError(e.message); })
       .then(function () { busy(btn, false, "Check"); });
   }

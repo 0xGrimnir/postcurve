@@ -1,0 +1,23 @@
+# PostCurve
+
+> PostCurve is a free, open-source checker (Apache 2.0) for Chrome's 15 March 2027 distrust of ECDSA P-256 certificate authority keys, hybrid post-quantum key exchange (X25519MLKEM768), and ECDSA P-256 elsewhere in a domain's public cryptography: DNSSEC, mail servers, OpenID Connect signing keys and SSH. Created by Tyler L. Jones (https://orcid.org/0009-0007-5393-7584).
+
+Key facts:
+- As of 15 March 2027, Chrome intends to stop trusting CA keys that use ECDSA P-256 (secp256r1). Sites whose certificates chain to a P-256 CA need a new certificate from a CA without a P-256 key, ideally CNSA 1.0 compliant (Chrome Security Team, 3 December 2026).
+- The rule concerns the CA keys in a site's chain, not the site's own key.
+- PostCurve checks the served chain and the trust paths a browser builds, including roots the server never sends.
+- Check a domain: https://postcurve.dev/?host=example.com
+- API (JSON): https://api.postcurve.dev/api/check?host=example.com
+
+## Docs
+- [Guide: Chrome's P-256 CA distrust on 15 March 2027](https://postcurve.dev/chrome-p256-ca-distrust/): what changes, who is affected, how to check and fix
+- [Glossary](https://postcurve.dev/glossary/): P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256
+- [Tools](https://postcurve.dev/tools.html): command-line tool, GitHub Action, README badge, API
+
+## Source
+- [GitHub repository](https://github.com/0xGrimnir/postcurve): Go source, Apache License 2.0
+- [README](https://github.com/0xGrimnir/postcurve#readme): how each check works
+
+## Optional
+- [Privacy](https://postcurve.dev/privacy.html)
+- [Terms](https://postcurve.dev/terms.html)

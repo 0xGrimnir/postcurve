@@ -4,14 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Tyler L. Jones">
-<title>Tools — PostCurve</title>
-<meta name="description" content="PostCurve's command-line tool, GitHub Action, README badge and API.">
+<title>PostCurve tools: command-line, GitHub Action, badge and API</title>
+<meta name="description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<link rel="canonical" href="https://postcurve.dev/tools.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:site_name" content="PostCurve">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PostCurve tools: command-line, GitHub Action, badge and API">
+<meta property="og:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<meta property="og:url" content="https://postcurve.dev/tools.html">
+<meta property="og:image" content="https://postcurve.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PostCurve: Will Chrome still trust your site on 15 March 2027? A rotating lattice beside the question.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PostCurve tools: command-line, GitHub Action, badge and API">
+<meta name="twitter:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<meta name="twitter:image" content="https://postcurve.dev/og.png">
 <meta name="theme-color" content="#000000">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="author" href="https://orcid.org/0009-0007-5393-7584">
+<link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "PostCurve",
+     "item": "https://postcurve.dev/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Tools",
+     "item": "https://postcurve.dev/tools.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <header class="site-head solid">
@@ -19,8 +65,9 @@
     <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
     <nav aria-label="Main">
       <a href="/">Check</a>
-      <a class="opt" href="tools.html" aria-current="page">Tools</a>
-      <a href="watch.html">Watch</a>
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a class="opt" href="/tools.html" aria-current="page">Tools</a>
+      <a href="/watch.html">Watch</a>
     </nav>
   </div>
 </header>
@@ -84,17 +131,19 @@ GET  https://api.postcurve.dev/api/badge?host=example.com      # SVG badge</code
   <div class="wrap">
     <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0. Built by <a href="https://orcid.org/0009-0007-5393-7584" rel="author" title="ORCID iD 0009-0007-5393-7584">Tyler L. Jones</a>.</span>
     <nav aria-label="Footer">
-      <a href="tools.html">Tools</a>
-      <a href="watch.html">Watch my domains</a>
-      <a class="repo-link" href="https://github.com/">Source</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="terms.html">Terms</a>
-      <a class="contact-link" href="#">Contact</a>
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a href="/glossary/">Glossary</a>
+      <a href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/0xGrimnir/postcurve">Source</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a class="contact-link" href="mailto:hello@postcurve.dev">Contact</a>
     </nav>
   </div>
 </footer>
 
-<script src="config.js"></script>
-<script src="common.js"></script>
+<script src="/config.js"></script>
+<script src="/common.js"></script>
 </body>
 </html>

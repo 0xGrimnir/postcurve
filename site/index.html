@@ -4,17 +4,158 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Tyler L. Jones">
-<title>PostCurve — Will Chrome still trust your site on 15 March 2027?</title>
-<meta name="description" content="Free, open-source check for Chrome's 15 March 2027 P-256 CA cutoff, post-quantum key exchange, and P-256 across DNSSEC, mail and login signing keys. Single, bulk and subdomain discovery.">
-<meta property="og:title" content="Beware the Ides: will Chrome still trust your site on 15 March 2027?">
-<meta property="og:description" content="Check your certificate chain, post-quantum key exchange and every other place P-256 hides in your domain. Free and open source.">
+<title>PostCurve: Will Chrome still trust your site on 15 March 2027?</title>
+<meta name="description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<link rel="canonical" href="https://postcurve.dev/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:site_name" content="PostCurve">
 <meta property="og:type" content="website">
+<meta property="og:title" content="PostCurve: Will Chrome still trust your site on 15 March 2027?">
+<meta property="og:description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<meta property="og:url" content="https://postcurve.dev/">
+<meta property="og:image" content="https://postcurve.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PostCurve: Will Chrome still trust your site on 15 March 2027? A rotating lattice beside the question.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PostCurve: Will Chrome still trust your site on 15 March 2027?">
+<meta name="twitter:description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<meta name="twitter:image" content="https://postcurve.dev/og.png">
 <meta name="theme-color" content="#000000">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="author" href="https://orcid.org/0009-0007-5393-7584">
+<link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://postcurve.dev/#website",
+   "url": "https://postcurve.dev/",
+   "name": "PostCurve",
+   "description": "Free, open-source checker for Chrome's 15 March 2027 P-256 CA cutoff and post-quantum readiness.",
+   "inLanguage": "en",
+   "publisher": {
+    "@id": "https://postcurve.dev/#author"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://postcurve.dev/#author",
+   "name": "Tyler L. Jones",
+   "url": "https://orcid.org/0009-0007-5393-7584",
+   "sameAs": [
+    "https://orcid.org/0009-0007-5393-7584",
+    "https://github.com/0xGrimnir"
+   ]
+  },
+  {
+   "@type": [
+    "WebApplication",
+    "SoftwareApplication"
+   ],
+   "@id": "https://postcurve.dev/#app",
+   "name": "PostCurve",
+   "url": "https://postcurve.dev/",
+   "applicationCategory": "SecurityApplication",
+   "operatingSystem": "Web, Windows, macOS, Linux",
+   "description": "Finds ECDSA P-256 and missing post-quantum protection across a domain's public cryptography: certificate chains, hybrid ML-KEM key exchange, DNSSEC, mail servers, login signing keys and SSH.",
+   "featureList": [
+    "Chrome P-256 CA cutoff check across the full trust path",
+    "Hybrid X25519MLKEM768 key exchange test",
+    "DNSSEC algorithm check (ECDSA P-256, algorithm 13)",
+    "Mail server STARTTLS and certificate chain check",
+    "OpenID Connect signing key (ES256) check",
+    "Bulk checks and subdomain discovery from Certificate Transparency logs",
+    "Command-line tool, GitHub Action, README badge and API"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "isAccessibleForFree": true,
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "author": {
+    "@id": "https://postcurve.dev/#author"
+   },
+   "sameAs": [
+    "https://github.com/0xGrimnir/postcurve"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://postcurve.dev/#code",
+   "name": "PostCurve source code",
+   "codeRepository": "https://github.com/0xGrimnir/postcurve",
+   "programmingLanguage": "Go",
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "author": {
+    "@id": "https://postcurve.dev/#author"
+   },
+   "targetProduct": {
+    "@id": "https://postcurve.dev/#app"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://postcurve.dev/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What is changing in Chrome on 15 March 2027?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "As of 15 March 2027, Chrome intends to stop trusting certification authority (CA) keys that use ECDSA P-256. Websites whose certificates chain to a P-256 CA will need a new certificate, issued by a CA that does not use a P-256 key, to stay trusted by default in Chrome."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I check whether my site is affected?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Enter your domain at postcurve.dev. PostCurve reads the certificate chain your server sends, builds the trust path to a public root store, and flags every CA certificate with an ECDSA P-256 key, including roots your server never sends. It also tests hybrid post-quantum key exchange (X25519MLKEM768)."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is this the end of HTTPS?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. U.S. agencies said on 2 December 2026 that the cryptographic discoveries behind the change do not present an immediate and widespread threat. Chrome's change is a planned cutoff with a date, and fixing it is usually a certificate swap."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does AES or SHA-256 need replacing?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. The change concerns public-key cryptography used to set up connections and prove identity. Symmetric encryption such as AES-256 and hash functions such as SHA-256 are not affected."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is PostCurve free and open source?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. PostCurve is free to use and open source under the Apache License 2.0. The command-line tool has no limits and runs from your own machine."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <header class="site-head">
@@ -22,8 +163,9 @@
     <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
     <nav aria-label="Main">
       <a href="/" aria-current="page">Check</a>
-      <a class="opt" href="tools.html">Tools</a>
-      <a href="watch.html">Watch</a>
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a class="opt" href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch</a>
     </nav>
   </div>
 </header>
@@ -58,7 +200,7 @@
             <textarea id="bulk-hosts" spellcheck="false" placeholder="example.com&#10;shop.example.com&#10;api.example.com"></textarea>
             <div class="row">
               <button class="btn" type="submit" id="go-bulk">Check all</button>
-              <span class="hint" style="margin:0">Up to 25 at a time here. No limit with the <a href="tools.html">command-line tool</a>.</span>
+              <span class="hint" style="margin:0">Up to 25 at a time here. No limit with the <a href="/tools.html">command-line tool</a>.</span>
             </div>
           </form>
 
@@ -77,6 +219,19 @@
   </section>
 
   <div class="wrap"><div id="result" class="results" aria-live="polite"></div></div>
+
+  <section class="section" id="at-a-glance" aria-labelledby="glance-title">
+    <div class="wrap">
+      <h2 id="glance-title">At a glance</h2>
+      <dl class="surface-list">
+        <div><dt>What changes</dt><dd>From 15 March 2027, Chrome intends to stop trusting certificate authority keys that use ECDSA P-256. Sites whose certificates chain to such a CA get a full-page warning.</dd></div>
+        <div><dt>Who is affected</dt><dd>Any site whose chain includes a CA certificate with a P-256 key, whatever key the site itself uses. Your own key doesn't decide it; your CA's does.</dd></div>
+        <div><dt>The fix</dt><dd>A new certificate from a CA whose key is not P-256 (Google suggests a CNSA 1.0-compliant CA, such as P-384 or RSA-3072), installed with its full chain.</dd></div>
+        <div><dt>Also recommended</dt><dd>Move your own server key off P-256 and accept hybrid post-quantum key exchange (X25519MLKEM768).</dd></div>
+      </dl>
+      <p class="hint" style="margin-top:20px">Source: <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">Chrome Security Team, 3 December 2026</a>. Full explanation in the <a href="/chrome-p256-ca-distrust/">guide</a>.</p>
+    </div>
+  </section>
 
   <section class="section" id="whats-changing">
     <div class="wrap">
@@ -111,7 +266,7 @@
       <details><summary>My site is behind Cloudflare, a CDN or a host. Who fixes it?</summary><p>Whoever terminates HTTPS for your visitors — usually the CDN or host. Results name the one we detect and where to look.</p></details>
       <details><summary>Do passwords, disks or AES-encrypted data need changing?</summary><p>No. This is about the public-key cryptography that sets up connections and proves identity. Symmetric encryption like AES-256 isn't affected.</p></details>
       <details><summary>How accurate is the check?</summary><p>We connect the way a browser does, read the chain your server sends, build trust paths against a public root store and test post-quantum key exchange directly. Browsers can build paths slightly differently, so treat results as strong guidance and recheck after any change.</p></details>
-      <details><summary>Can you watch my domains?</summary><p>Not yet. If you'd use it, <a href="watch.html">tell us what you'd need</a>. Meanwhile the <a href="tools.html">GitHub Action</a> can recheck your domains on a schedule.</p></details>
+      <details><summary>Can you watch my domains?</summary><p>Not yet. If you'd use it, <a href="/watch.html">tell us what you'd need</a>. Meanwhile the <a href="/tools.html">GitHub Action</a> can recheck your domains on a schedule.</p></details>
       <details><summary>Is PostCurve open source?</summary><p>Yes, under the Apache License 2.0. Read it, run your own copy, or improve it: <a class="repo-link" href="https://github.com/">source code</a>.</p></details>
     </div>
   </section>
@@ -121,19 +276,21 @@
   <div class="wrap">
     <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0. Built by <a href="https://orcid.org/0009-0007-5393-7584" rel="author" title="ORCID iD 0009-0007-5393-7584">Tyler L. Jones</a>.</span>
     <nav aria-label="Footer">
-      <a href="tools.html">Tools</a>
-      <a href="watch.html">Watch my domains</a>
-      <a class="repo-link" href="https://github.com/">Source</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="terms.html">Terms</a>
-      <a class="contact-link" href="#">Contact</a>
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a href="/glossary/">Glossary</a>
+      <a href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/0xGrimnir/postcurve">Source</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a class="contact-link" href="mailto:hello@postcurve.dev">Contact</a>
     </nav>
   </div>
 </footer>
 
-<script src="config.js"></script>
-<script src="common.js"></script>
-<script src="lattice.js"></script>
-<script src="app.js"></script>
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+<script src="/lattice.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

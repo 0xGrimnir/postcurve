@@ -277,3 +277,15 @@ tbody tr:hover td { background: var(--surface); }
   .block-head p { text-align: left; }
   .badge-row { grid-template-columns: 1fr; }
 }
+
+/* Articles (guide, glossary) */
+.byline { color: var(--ink-3); font-size: 0.9rem; margin: 0; }
+.byline a { color: var(--ink-2); }
+.article .prose { padding-bottom: 8px; }
+.article .prose ul { padding-left: 1.1em; }
+.article .prose li { margin: 6px 0; }
+q { quotes: "“" "”"; color: var(--ink); }
+.sources li { margin: 8px 0; }
+.glossary dt { font-weight: 500; }
+.glossary > div { scroll-margin-top: 24px; }
+.glossary > div:target { background: var(--surface); }

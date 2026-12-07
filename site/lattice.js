@@ -38,7 +38,7 @@
     var p = pts[n];
     p.cx = (cx - 0.3) * 1.55; p.cy = -cy * 1.1; p.cz = Math.sin(n * 0.21) * 0.35;
   }
-  // Shuffle which lattice site each curve point travels to, so the morph reads as a reorganisation.
+  // Shuffle which lattice site each curve point travels to, so the morph reads as a reorganization.
   var order = pts.map(function (_, q) { return q; });
   var seed = 7;
   function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }

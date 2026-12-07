@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Tyler L. Jones">
+<title>Chrome P-256 CA distrust (15 March 2027): what changes and how to fix it</title>
+<meta name="description" content="From 15 March 2027 Chrome intends to stop trusting ECDSA P-256 CA keys. What it means, who is affected, how to check your site and how to fix it, with sources.">
+<link rel="canonical" href="https://postcurve.dev/chrome-p256-ca-distrust/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:site_name" content="PostCurve">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Chrome P-256 CA distrust (15 March 2027): what changes and how to fix it">
+<meta property="og:description" content="From 15 March 2027 Chrome intends to stop trusting ECDSA P-256 CA keys. What it means, who is affected, how to check your site and how to fix it, with sources.">
+<meta property="og:url" content="https://postcurve.dev/chrome-p256-ca-distrust/">
+<meta property="og:image" content="https://postcurve.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PostCurve: Will Chrome still trust your site on 15 March 2027? A rotating lattice beside the question.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Chrome P-256 CA distrust (15 March 2027): what changes and how to fix it">
+<meta name="twitter:description" content="From 15 March 2027 Chrome intends to stop trusting ECDSA P-256 CA keys. What it means, who is affected, how to check your site and how to fix it, with sources.">
+<meta name="twitter:image" content="https://postcurve.dev/og.png">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="author" href="https://orcid.org/0009-0007-5393-7584">
+<link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://postcurve.dev/chrome-p256-ca-distrust/#article",
+   "headline": "Chrome's P-256 CA distrust on 15 March 2027: what changes and how to fix it",
+   "description": "What Chrome's 15 March 2027 distrust of ECDSA P-256 certificate authority keys means for website owners, how to check a site, and how to fix it on common servers and CDNs.",
+   "datePublished": "2026-12-06",
+   "dateModified": "2026-12-06",
+   "inLanguage": "en",
+   "author": {
+    "@type": "Person",
+    "@id": "https://postcurve.dev/#author",
+    "name": "Tyler L. Jones",
+    "url": "https://orcid.org/0009-0007-5393-7584",
+    "sameAs": [
+     "https://orcid.org/0009-0007-5393-7584",
+     "https://github.com/0xGrimnir"
+    ]
+   },
+   "publisher": {
+    "@type": "Person",
+    "@id": "https://postcurve.dev/#author",
+    "name": "Tyler L. Jones",
+    "url": "https://orcid.org/0009-0007-5393-7584",
+    "sameAs": [
+     "https://orcid.org/0009-0007-5393-7584",
+     "https://github.com/0xGrimnir"
+    ]
+   },
+   "mainEntityOfPage": "https://postcurve.dev/chrome-p256-ca-distrust/",
+   "image": "https://postcurve.dev/og.png",
+   "about": [
+    {
+     "@type": "Thing",
+     "name": "ECDSA P-256"
+    },
+    {
+     "@type": "Thing",
+     "name": "Certificate authority"
+    },
+    {
+     "@type": "Thing",
+     "name": "Post-quantum cryptography"
+    },
+    {
+     "@type": "SoftwareApplication",
+     "name": "Google Chrome"
+    }
+   ],
+   "citation": [
+    "https://blog.google/security/keeping-https-connections-safe-in-chrome/",
+    "https://www.darkreading.com/cybersecurity-operations/us-post-quantum-encryption-warning-ai-cracks-armor",
+    "https://csrc.nist.gov/pubs/fips/203/final"
+   ]
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Which certificates does Chrome stop trusting?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Certificates that chain to a certification authority whose key is ECDSA P-256 (also called secp256r1 or prime256v1). Google's announcement says websites whose certificates chain to a P-256 CA will need a new certificate to stay trusted by default in Chrome."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "My own certificate uses an RSA or P-384 key. Am I safe?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Not necessarily. The rule is about the CA keys in your chain, not your own key. A site with an RSA leaf certificate is still affected if an intermediate or root above it has a P-256 key."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What does a visitor see on an affected site?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Google says Chrome will display a full-page interstitial to users visiting sites with certificates that chain to an ECDSA P-256 CA."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What should the replacement certificate use?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "A certificate issued by a CA that does not use an ECDSA P-256 key. Google suggests, ideally, one that is CNSA 1.0 compliant, which in practice means ECDSA P-384 or RSA with 3072 bits or more."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is post-quantum cryptography required by 15 March 2027?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. The 15 March change is about P-256 CA keys. Google separately strongly encourages site operators to move their own keys off P-256 and adopt hybrid ML-KEM key agreement (X25519MLKEM768), and says full migration will need post-quantum authentication through Merkle Tree Certificates."
+     }
+    }
+   ]
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "PostCurve",
+     "item": "https://postcurve.dev/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Guide",
+     "item": "https://postcurve.dev/chrome-p256-ca-distrust/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="site-head solid">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
+    <nav aria-label="Main">
+      <a href="/">Check</a>
+      <a href="/chrome-p256-ca-distrust/" aria-current="page">Guide</a>
+      <a class="opt" href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<div class="wrap">
+  <article class="article">
+    <header class="page-top">
+      <h1>Chrome's P-256 CA distrust: what changes on 15&nbsp;March&nbsp;2027.</h1>
+      <p class="lede">From 15 March 2027, Chrome intends to stop trusting certificate authority keys that use ECDSA P-256. If any CA in your site's certificate chain has a P-256 key, visitors get a full-page warning until you replace the certificate. Here is what changes, who is affected and how to fix it.</p>
+      <p class="byline">By <a href="https://orcid.org/0009-0007-5393-7584" rel="author">Tyler L. Jones</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
+    </header>
+
+    <section class="prose col">
+      <h2>The short answer</h2>
+      <p>Chrome's Security Team announced on 3 December 2026: <q>As of March 15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys using ECDSA P-256 (secp256r1).</q> It adds that <q>websites whose certificates chain to a P-256 CA will need a new certificate to stay trusted by default in Chrome</q>, and that the new certificate <q>must be issued by a CA that does not use an ECDSA P-256 key, ideally one that is CNSA 1.0 compliant.</q></p>
+      <p>The change follows a joint statement on 2 December 2026 by the U.S. Office of the National Cyber Director, NSA and CISA that new discoveries <q>impact the security of some cryptography currently in use</q> but <q>do not present an immediate and widespread threat</q>, as reported by Dark Reading.</p>
+
+      <h2>Who is affected</h2>
+      <p>The rule looks at <strong>the certificate authority's key</strong>, not yours. Every certificate between your site and the root it chains to counts: intermediates your server sends, and roots it doesn't. A site with an RSA or P-384 certificate is still affected if a CA above it uses P-256. Sites behind a CDN or managed host are affected through whichever certificate the provider serves.</p>
+      <ul>
+        <li><strong>Affected:</strong> any CA certificate in the served chain, or in every trust path a browser can build, has an ECDSA P-256 key.</li>
+        <li><strong>At risk:</strong> the served chain is clean, but an alternative trust path runs through a P-256 CA.</li>
+        <li><strong>Not affected:</strong> every CA key in the chain is P-384, RSA, or another non-P-256 type.</li>
+      </ul>
+
+      <h2>How to check your site</h2>
+      <p>Run your domain through the <a href="/">PostCurve checker</a>. It reads the chain your server sends, builds trust paths against a public root store, and marks each CA certificate with its key type. It also tests whether your server accepts hybrid X25519MLKEM768 key exchange. For many domains, use the bulk check, the subdomain finder, or the free <a href="/tools.html">command-line tool</a>.</p>
+
+      <h2>How to fix it</h2>
+      <h3>Behind a CDN or managed host</h3>
+      <p>Whoever terminates HTTPS for your visitors controls the certificate. Check your provider's certificate settings for the issuing CA, switch to one without a P-256 CA key, or follow the provider's own guidance for the 15 March change.</p>
+      <h3>Running your own server</h3>
+      <p>Get a replacement certificate from a CA whose key is P-384 or RSA-3072 or larger, install it with its full chain, and update your ACME client so renewals don't bring the old chain back. While you're there, Google also strongly encourages moving your own key off P-256:</p>
+<pre><code># certbot: reissue with a P-384 key
+certbot renew --cert-name example.com --key-type ecdsa --elliptic-curve secp384r1 --force-renewal
+
+# nginx (OpenSSL 3.5+): accept hybrid post-quantum key exchange
+ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;</code></pre>
+      <p>Then check again. PostCurve's results include steps tailored to the server or CDN it detects.</p>
+
+      <h2>What this means for post-quantum migration</h2>
+      <p>The 15 March deadline is about P-256 CA keys, not quantum computers. Google uses the same announcement to point further ahead: it encourages hybrid ML-KEM key agreement (X25519MLKEM768), which combines classical X25519 with ML-KEM, standardized by NIST in FIPS 203 in August 2024. It also says <q>full migration to PQC for the web will require support for post-quantum authentication via Merkle Tree Certificates (MTCs).</q></p>
+      <p>P-256 is also used outside HTTPS: in DNSSEC (algorithm 13), in login tokens signed with ES256, and in mail server certificates. Those aren't part of Chrome's change, but PostCurve checks them too so you can plan.</p>
+
+      <h2>Timeline</h2>
+      <ul>
+        <li><strong>August 2024:</strong> NIST publishes FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA).</li>
+        <li><strong>2 December 2026:</strong> ONCD, NSA and CISA joint statement on new cryptographic discoveries.</li>
+        <li><strong>3 December 2026:</strong> Chrome announces it intends to stop trusting P-256 CA keys.</li>
+        <li><strong>15 March 2027:</strong> Chrome's planned cutoff for P-256 CA keys.</li>
+      </ul>
+    </section>
+
+    <section class="section faq" style="padding-top:64px">
+      <div class="col">
+        <h2>Questions</h2>
+      <details><summary>Which certificates does Chrome stop trusting?</summary><p>Certificates that chain to a certification authority whose key is ECDSA P-256 (also called secp256r1 or prime256v1). Google&#x27;s announcement says websites whose certificates chain to a P-256 CA will need a new certificate to stay trusted by default in Chrome.</p></details>
+      <details><summary>My own certificate uses an RSA or P-384 key. Am I safe?</summary><p>Not necessarily. The rule is about the CA keys in your chain, not your own key. A site with an RSA leaf certificate is still affected if an intermediate or root above it has a P-256 key.</p></details>
+      <details><summary>What does a visitor see on an affected site?</summary><p>Google says Chrome will display a full-page interstitial to users visiting sites with certificates that chain to an ECDSA P-256 CA.</p></details>
+      <details><summary>What should the replacement certificate use?</summary><p>A certificate issued by a CA that does not use an ECDSA P-256 key. Google suggests, ideally, one that is CNSA 1.0 compliant, which in practice means ECDSA P-384 or RSA with 3072 bits or more.</p></details>
+      <details><summary>Is post-quantum cryptography required by 15 March 2027?</summary><p>No. The 15 March change is about P-256 CA keys. Google separately strongly encourages site operators to move their own keys off P-256 and adopt hybrid ML-KEM key agreement (X25519MLKEM768), and says full migration will need post-quantum authentication through Merkle Tree Certificates.</p></details>
+      </div>
+    </section>
+
+    <section class="prose col">
+      <h2>Sources</h2>
+      <ol class="sources">
+      <li><a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">Chrome Security Team, “Keeping HTTPS connections safe in Chrome”, 3 December 2026</a></li>
+      <li><a href="https://www.darkreading.com/cybersecurity-operations/us-post-quantum-encryption-warning-ai-cracks-armor" rel="noopener">Dark Reading, “Pressure mounts for PQC migration”, December 2026</a></li>
+      <li><a href="https://csrc.nist.gov/pubs/fips/203/final" rel="noopener">NIST, FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM), August 2024</a></li>
+      </ol>
+      <p>Definitions of the terms used here are in the <a href="/glossary/">glossary</a>.</p>
+    </section>
+  </article>
+</div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0. Built by <a href="https://orcid.org/0009-0007-5393-7584" rel="author" title="ORCID iD 0009-0007-5393-7584">Tyler L. Jones</a>.</span>
+    <nav aria-label="Footer">
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a href="/glossary/">Glossary</a>
+      <a href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/0xGrimnir/postcurve">Source</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a class="contact-link" href="mailto:hello@postcurve.dev">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+</body>
+</html>

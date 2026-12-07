@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Tyler L. Jones">
+<title>Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve</title>
+<meta name="description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<link rel="canonical" href="https://postcurve.dev/glossary/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:site_name" content="PostCurve">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve">
+<meta property="og:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<meta property="og:url" content="https://postcurve.dev/glossary/">
+<meta property="og:image" content="https://postcurve.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PostCurve: Will Chrome still trust your site on 15 March 2027? A rotating lattice beside the question.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve">
+<meta name="twitter:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<meta name="twitter:image" content="https://postcurve.dev/og.png">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="author" href="https://orcid.org/0009-0007-5393-7584">
+<link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "DefinedTermSet",
+   "@id": "https://postcurve.dev/glossary/#terms",
+   "name": "PostCurve glossary of certificate and post-quantum terms",
+   "url": "https://postcurve.dev/glossary/",
+   "author": {
+    "@type": "Person",
+    "@id": "https://postcurve.dev/#author",
+    "name": "Tyler L. Jones",
+    "url": "https://orcid.org/0009-0007-5393-7584",
+    "sameAs": [
+     "https://orcid.org/0009-0007-5393-7584",
+     "https://github.com/0xGrimnir"
+    ]
+   },
+   "dateModified": "2026-12-06",
+   "hasDefinedTerm": [
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#p-256",
+     "name": "ECDSA P-256",
+     "description": "The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome intends to stop trusting in certificate authorities from 15 March 2027.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#p-384",
+     "name": "ECDSA P-384",
+     "description": "ECDSA on the larger NIST P-384 curve (secp384r1). Part of the CNSA 1.0 suite and a common replacement for P-256 CA and server keys.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#rsa-3072",
+     "name": "RSA-3072",
+     "description": "RSA with a 3072-bit modulus, the minimum RSA size in the CNSA 1.0 suite. A conservative choice for certificate and CA keys.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#ca",
+     "name": "Certificate authority (CA)",
+     "description": "An organization that issues certificates browsers trust. Its key signs the certificates below it in a chain.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#intermediate",
+     "name": "Intermediate certificate",
+     "description": "A CA certificate between a website's certificate and a root. Servers should send their intermediates along with their own certificate.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#root-store",
+     "name": "Root certificate and root store",
+     "description": "Root certificates are the self-signed CA certificates a browser or operating system trusts directly. The root store is the list of them it ships.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#trust-path",
+     "name": "Chain of trust (trust path)",
+     "description": "The sequence of certificates from a site's certificate up to a trusted root. A browser builds this path when it connects, and there can be more than one valid path.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#ct",
+     "name": "Certificate Transparency (CT)",
+     "description": "Public, append-only logs of every certificate publicly trusted CAs issue. Searching them shows every hostname under a domain that has had a certificate.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#cnsa",
+     "name": "CNSA 1.0",
+     "description": "The NSA's Commercial National Security Algorithm Suite 1.0, which specifies ECDSA P-384, RSA of 3072 bits or more, SHA-384 and AES-256. Google suggests CNSA 1.0-compliant CAs for replacement certificates.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#pqc",
+     "name": "Post-quantum cryptography (PQC)",
+     "description": "Public-key algorithms designed to resist attacks by large quantum computers, such as the NIST standards ML-KEM, ML-DSA and SLH-DSA.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#ml-kem",
+     "name": "ML-KEM",
+     "description": "Module-Lattice-Based Key-Encapsulation Mechanism, standardized by NIST in FIPS 203 (August 2024) and derived from CRYSTALS-Kyber. Used to agree keys in a way designed to resist quantum attacks.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#x25519mlkem768",
+     "name": "X25519MLKEM768",
+     "description": "A hybrid key exchange for TLS 1.3 that combines classical X25519 with ML-KEM-768. A connection is safe if either half holds. Current major browsers offer it.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#ml-dsa",
+     "name": "ML-DSA",
+     "description": "Module-Lattice-Based Digital Signature Algorithm, standardized by NIST in FIPS 204 (August 2024) and derived from CRYSTALS-Dilithium.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#slh-dsa",
+     "name": "SLH-DSA",
+     "description": "Stateless Hash-Based Digital Signature Algorithm, standardized by NIST in FIPS 205 (August 2024) and derived from SPHINCS+.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#mtc",
+     "name": "Merkle Tree Certificates (MTCs)",
+     "description": "A proposed certificate design that makes post-quantum authentication practical on the web. Google says full migration to post-quantum cryptography will require them.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#hndl",
+     "name": "Harvest now, decrypt later",
+     "description": "Recording encrypted traffic today in order to decrypt it once a capable quantum computer exists. Hybrid post-quantum key exchange protects against it.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#shor",
+     "name": "Shor's algorithm",
+     "description": "A quantum algorithm that would break RSA and elliptic-curve cryptography on a large enough quantum computer.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#grover",
+     "name": "Grover's algorithm",
+     "description": "A quantum search algorithm that roughly halves the effective strength of symmetric keys and hashes, which is why AES-256 and SHA-256 remain strong.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#dnssec-13",
+     "name": "DNSSEC algorithm 13",
+     "description": "ECDSAP256SHA256: DNSSEC signatures made with ECDSA P-256 and SHA-256. Not part of Chrome's change, but the same curve.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#es256",
+     "name": "ES256",
+     "description": "The JSON Web Signature algorithm ECDSA P-256 with SHA-256, widely used to sign login tokens in OpenID Connect.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#starttls",
+     "name": "STARTTLS",
+     "description": "An SMTP command that upgrades a mail server connection to TLS, protecting email in transit between servers.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#hybrid",
+     "name": "Hybrid key exchange",
+     "description": "Combining a classical and a post-quantum key exchange so the connection stays secure as long as either one does.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    }
+   ]
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "PostCurve",
+     "item": "https://postcurve.dev/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Glossary",
+     "item": "https://postcurve.dev/glossary/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="site-head solid">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
+    <nav aria-label="Main">
+      <a href="/">Check</a>
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a class="opt" href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<div class="wrap">
+  <section class="page-top">
+    <h1>Glossary.</h1>
+    <p class="lede">Plain definitions of the certificate and post-quantum terms behind Chrome's 15 March 2027 change and PostCurve's checks.</p>
+    <p class="byline">By <a href="https://orcid.org/0009-0007-5393-7584" rel="author">Tyler L. Jones</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
+  </section>
+  <dl class="surface-list glossary">
+      <div id="p-256"><dt>ECDSA P-256</dt><dd>The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome intends to stop trusting in certificate authorities from 15 March 2027.</dd></div>
+      <div id="p-384"><dt>ECDSA P-384</dt><dd>ECDSA on the larger NIST P-384 curve (secp384r1). Part of the CNSA 1.0 suite and a common replacement for P-256 CA and server keys.</dd></div>
+      <div id="rsa-3072"><dt>RSA-3072</dt><dd>RSA with a 3072-bit modulus, the minimum RSA size in the CNSA 1.0 suite. A conservative choice for certificate and CA keys.</dd></div>
+      <div id="ca"><dt>Certificate authority (CA)</dt><dd>An organization that issues certificates browsers trust. Its key signs the certificates below it in a chain.</dd></div>
+      <div id="intermediate"><dt>Intermediate certificate</dt><dd>A CA certificate between a website&#x27;s certificate and a root. Servers should send their intermediates along with their own certificate.</dd></div>
+      <div id="root-store"><dt>Root certificate and root store</dt><dd>Root certificates are the self-signed CA certificates a browser or operating system trusts directly. The root store is the list of them it ships.</dd></div>
+      <div id="trust-path"><dt>Chain of trust (trust path)</dt><dd>The sequence of certificates from a site&#x27;s certificate up to a trusted root. A browser builds this path when it connects, and there can be more than one valid path.</dd></div>
+      <div id="ct"><dt>Certificate Transparency (CT)</dt><dd>Public, append-only logs of every certificate publicly trusted CAs issue. Searching them shows every hostname under a domain that has had a certificate.</dd></div>
+      <div id="cnsa"><dt>CNSA 1.0</dt><dd>The NSA&#x27;s Commercial National Security Algorithm Suite 1.0, which specifies ECDSA P-384, RSA of 3072 bits or more, SHA-384 and AES-256. Google suggests CNSA 1.0-compliant CAs for replacement certificates.</dd></div>
+      <div id="pqc"><dt>Post-quantum cryptography (PQC)</dt><dd>Public-key algorithms designed to resist attacks by large quantum computers, such as the NIST standards ML-KEM, ML-DSA and SLH-DSA.</dd></div>
+      <div id="ml-kem"><dt>ML-KEM</dt><dd>Module-Lattice-Based Key-Encapsulation Mechanism, standardized by NIST in FIPS 203 (August 2024) and derived from CRYSTALS-Kyber. Used to agree keys in a way designed to resist quantum attacks.</dd></div>
+      <div id="x25519mlkem768"><dt>X25519MLKEM768</dt><dd>A hybrid key exchange for TLS 1.3 that combines classical X25519 with ML-KEM-768. A connection is safe if either half holds. Current major browsers offer it.</dd></div>
+      <div id="ml-dsa"><dt>ML-DSA</dt><dd>Module-Lattice-Based Digital Signature Algorithm, standardized by NIST in FIPS 204 (August 2024) and derived from CRYSTALS-Dilithium.</dd></div>
+      <div id="slh-dsa"><dt>SLH-DSA</dt><dd>Stateless Hash-Based Digital Signature Algorithm, standardized by NIST in FIPS 205 (August 2024) and derived from SPHINCS+.</dd></div>
+      <div id="mtc"><dt>Merkle Tree Certificates (MTCs)</dt><dd>A proposed certificate design that makes post-quantum authentication practical on the web. Google says full migration to post-quantum cryptography will require them.</dd></div>
+      <div id="hndl"><dt>Harvest now, decrypt later</dt><dd>Recording encrypted traffic today in order to decrypt it once a capable quantum computer exists. Hybrid post-quantum key exchange protects against it.</dd></div>
+      <div id="shor"><dt>Shor&#x27;s algorithm</dt><dd>A quantum algorithm that would break RSA and elliptic-curve cryptography on a large enough quantum computer.</dd></div>
+      <div id="grover"><dt>Grover&#x27;s algorithm</dt><dd>A quantum search algorithm that roughly halves the effective strength of symmetric keys and hashes, which is why AES-256 and SHA-256 remain strong.</dd></div>
+      <div id="dnssec-13"><dt>DNSSEC algorithm 13</dt><dd>ECDSAP256SHA256: DNSSEC signatures made with ECDSA P-256 and SHA-256. Not part of Chrome&#x27;s change, but the same curve.</dd></div>
+      <div id="es256"><dt>ES256</dt><dd>The JSON Web Signature algorithm ECDSA P-256 with SHA-256, widely used to sign login tokens in OpenID Connect.</dd></div>
+      <div id="starttls"><dt>STARTTLS</dt><dd>An SMTP command that upgrades a mail server connection to TLS, protecting email in transit between servers.</dd></div>
+      <div id="hybrid"><dt>Hybrid key exchange</dt><dd>Combining a classical and a post-quantum key exchange so the connection stays secure as long as either one does.</dd></div>
+  </dl>
+  <p class="hint" style="margin-top:24px">See how these fit together in the <a href="/chrome-p256-ca-distrust/">guide to Chrome's P-256 CA distrust</a>.</p>
+</div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0. Built by <a href="https://orcid.org/0009-0007-5393-7584" rel="author" title="ORCID iD 0009-0007-5393-7584">Tyler L. Jones</a>.</span>
+    <nav aria-label="Footer">
+      <a href="/chrome-p256-ca-distrust/">Guide</a>
+      <a href="/glossary/">Glossary</a>
+      <a href="/tools.html">Tools</a>
+      <a href="/watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/0xGrimnir/postcurve">Source</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a class="contact-link" href="mailto:hello@postcurve.dev">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+</body>
+</html>
