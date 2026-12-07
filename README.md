@@ -35,7 +35,7 @@ postcurve check --fail-on p256ca -f domains.txt   # exit status 1 if any domain 
 ## GitHub Action
 
 ```yaml
-- uses: 0xGrimnir/postcurve@v1
+- uses: 0xGrimnir/postcurve@v1.0.0
   with:
     domains: |
       example.com

@@ -9,7 +9,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: 0xGrimnir/postcurve@v1
+      - uses: 0xGrimnir/postcurve@v1.0.0
         with:
           domains: |
             example.com
