@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -14,8 +15,33 @@ import (
 // SSHDetails is what the SSH section reports.
 type SSHDetails struct {
 	Banner   string   `json:"banner,omitempty"`
+	Software string   `json:"software,omitempty"`
 	Kex      []string `json:"kexAlgorithms,omitempty"`
 	HostKeys []string `json:"hostKeyAlgorithms,omitempty"`
+	Ciphers  []string `json:"ciphers,omitempty"`
+	MACs     []string `json:"macs,omitempty"`
+}
+
+// Algorithms that are broken or deprecated (RFC 9142, OpenSSH release notes).
+var (
+	weakSSHKex     = map[string]bool{"diffie-hellman-group1-sha1": true, "diffie-hellman-group14-sha1": true, "diffie-hellman-group-exchange-sha1": true, "rsa1024-sha1": true, "gss-group1-sha1-*": true}
+	weakSSHCiphers = map[string]bool{"3des-cbc": true, "arcfour": true, "arcfour128": true, "arcfour256": true, "blowfish-cbc": true, "cast128-cbc": true, "des-cbc": true, "aes128-cbc": true, "aes192-cbc": true, "aes256-cbc": true, "rijndael-cbc@lysator.liu.se": true}
+	weakSSHMACs    = map[string]bool{"hmac-md5": true, "hmac-md5-96": true, "hmac-md5-etm@openssh.com": true, "hmac-md5-96-etm@openssh.com": true, "hmac-sha1-96": true, "hmac-sha1-96-etm@openssh.com": true, "umac-64@openssh.com": true, "umac-64-etm@openssh.com": true, "hmac-ripemd160": true}
+)
+
+// openSSHVersion pulls "9.6p1" style versions from a banner such as
+// "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13". major/minor are 0 if not OpenSSH.
+func openSSHVersion(banner string) (major, minor int, text string) {
+	i := strings.Index(banner, "OpenSSH_")
+	if i < 0 {
+		return 0, 0, ""
+	}
+	v := banner[i+8:]
+	if j := strings.IndexAny(v, " \r\n"); j >= 0 {
+		v = v[:j]
+	}
+	fmt.Sscanf(v, "%d.%d", &major, &minor)
+	return major, minor, v
 }
 
 var pqKex = []string{"mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com"}
@@ -86,6 +112,18 @@ func ReadSSHOffer(ctx context.Context, addr string, timeout time.Duration) (*SSH
 	if out.HostKeys, err = readList(); err != nil {
 		return nil, err
 	}
+	if out.Ciphers, err = readList(); err != nil { // client to server
+		return nil, err
+	}
+	if _, err = readList(); err != nil { // server to client
+		return nil, err
+	}
+	if out.MACs, err = readList(); err != nil {
+		return nil, err
+	}
+	if sw := strings.TrimPrefix(out.Banner, "SSH-2.0-"); sw != out.Banner {
+		out.Software = sw
+	}
 	// Drop the client-side marker pseudo-algorithms servers append.
 	var kex []string
 	for _, k := range out.Kex {
@@ -140,7 +178,51 @@ func (ck *Checker) CheckSSH(ctx context.Context, host string) Section {
 			break
 		}
 	}
+	pick := func(list []string, weak map[string]bool) []string {
+		var out []string
+		for _, a := range list {
+			if weak[a] {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	if w := append(append(pick(d.Kex, weakSSHKex), pick(d.Ciphers, weakSSHCiphers)...), pick(d.MACs, weakSSHMACs)...); len(w) > 0 {
+		s.Findings = append(s.Findings, Finding{ID: "ssh-weak", Severity: "warn",
+			Title:  "Offers deprecated algorithms: " + strings.Join(w, ", "),
+			Detail: "These use SHA-1, MD5, CBC mode or 1024-bit groups. Modern clients won't pick them, but leaving them on allows downgrades by old or misconfigured clients.",
+			Fix:    []string{"Remove them from KexAlgorithms, Ciphers and MACs in sshd_config, or upgrade OpenSSH so its defaults apply."}})
+	}
+	for _, k := range d.Kex {
+		if k == "ecdh-sha2-nistp256" {
+			s.Findings = append(s.Findings, Finding{ID: "ssh-kex-p256", Severity: "info",
+				Title:  "Offers ECDH over P-256 (ecdh-sha2-nistp256)",
+				Detail: "Fine for now, and clients that support post-quantum or X25519 key exchange prefer those. In SSH the client's preference order decides which algorithm is used."})
+			break
+		}
+	}
+	for _, h := range d.HostKeys {
+		if h == "ssh-dss" || h == "ssh-rsa" {
+			s.Findings = append(s.Findings, Finding{ID: "ssh-sha1-hostkey", Severity: "info",
+				Title:  "Offers " + h + " host-key signatures (SHA-1)",
+				Detail: "OpenSSH disabled these by default in 8.8. rsa-sha2-256 and rsa-sha2-512 use the same RSA key without SHA-1."})
+			break
+		}
+	}
+	if maj, min, v := openSSHVersion(d.Banner); maj > 0 {
+		switch {
+		case maj < 9:
+			s.Findings = append(s.Findings, Finding{ID: "ssh-version", Severity: "warn",
+				Title:  "OpenSSH " + v + " is older than 9.0",
+				Detail: "Releases before 9.0 have no post-quantum key exchange and are out of support upstream. Distributions sometimes backport security fixes, so check your vendor's status.",
+				Fix:    []string{"Upgrade to a current OpenSSH release from your operating system vendor."}})
+		case (maj == 8 && min >= 5) || (maj == 9 && min <= 7):
+			s.Findings = append(s.Findings, Finding{ID: "ssh-version", Severity: "info",
+				Title:  "OpenSSH " + v + " is in the range affected by CVE-2024-6387 (regreSSHion)",
+				Detail: "Versions 8.5p1 to 9.7p1 were affected unless your vendor shipped a patched build. The version string alone can't show backported fixes, so confirm with your distribution."})
+		}
+	}
 	s.Status = sectionStatus(s.Findings)
-	s.Summary = map[string]string{"warn": "No post-quantum key exchange.", "pass": "Post-quantum key exchange on.", "info": "Reachable."}[s.Status]
+	s.Summary = map[string]string{"fail": "Weak SSH configuration.", "warn": "SSH needs updating.", "pass": "Post-quantum key exchange on.", "info": "Reachable."}[s.Status]
 	return s
 }

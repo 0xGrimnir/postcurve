@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Tyler L. Jones">
 <title>PostCurve tools: command-line, GitHub Action, badge and API</title>
-<meta name="description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<meta name="description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool with code and key scanning, an MCP server for AI assistants, a GitHub Action, a live README badge and a JSON API.">
 <link rel="canonical" href="https://postcurve.dev/tools.html">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta property="og:site_name" content="PostCurve">
 <meta property="og:type" content="website">
 <meta property="og:title" content="PostCurve tools: command-line, GitHub Action, badge and API">
-<meta property="og:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<meta property="og:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool with code and key scanning, an MCP server for AI assistants, a GitHub Action, a live README badge and a JSON API.">
 <meta property="og:url" content="https://postcurve.dev/tools.html">
 <meta property="og:image" content="https://postcurve.dev/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="PostCurve tools: command-line, GitHub Action, badge and API">
-<meta name="twitter:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool, a GitHub Action that fails builds on P-256 CA chains, a live README badge and a JSON API.">
+<meta name="twitter:description" content="Run PostCurve&#x27;s P-256 and post-quantum checks anywhere: an unlimited command-line tool with code and key scanning, an MCP server for AI assistants, a GitHub Action, a live README badge and a JSON API.">
 <meta name="twitter:image" content="https://postcurve.dev/og.png">
 <meta name="theme-color" content="#141413">
 <meta name="color-scheme" content="dark">
@@ -82,20 +82,43 @@
   <section class="prose">
     <h2>Command-line tool</h2>
     <p>Download the binary for your system from the <a class="repo-link" href="https://github.com/">releases page</a>, or build it with Go 1.24+ from the source. Checks run from your own network, so there's no rate limit and you can check internal hosts with <code>--allow-private</code>.</p>
-<pre><code># One domain, with chain of trust and fix steps
+<pre><code># One domain: chain of trust, Windows / Edge / Chrome dates, key exchange, HTTP/3
 postcurve check example.com
 
 # Bulk: a file with one domain per line, as CSV
 postcurve check -f domains.txt --csv &gt; results.csv
 
-# Everything: HTTPS plus DNSSEC, mail servers, login signing keys and SSH
-postcurve check --domain --ssh example.com
+# Everything: plus DNSSEC, CAA, mail, DKIM, signing keys, SSH, other TLS ports and VPN
+postcurve check --all example.com
 
-# Every hostname that has had a certificate, checked in one go
-postcurve discover example.com | postcurve check -f -</code></pre>
+# Client report with an executive summary, or a CycloneDX 1.6 CBOM
+postcurve check --html -f domains.txt &gt; report.html
+postcurve check --cbom example.com &gt; cbom.cdx.json
+
+# Every hostname that has had a certificate, and which CAs issued them
+postcurve discover --issuers example.com | postcurve check -f -
+
+# Step-by-step fixes for the server the check detects (or --server nginx, go, node, cloudfront…)
+postcurve fix example.com
+
+# A chain you saved, SSH and PGP keys, and P-256 in your own code, configs, keys and binaries
+postcurve chain fullchain.pem
+postcurve keys github:octocat
+postcurve scan ./my-repo --fail-on warn
+
+# Verify a signed result downloaded from this site
+postcurve verify postcurve-example.com.jws</code></pre>
+
+    <h2>For AI assistants</h2>
+    <p>Run <code>postcurve mcp</code> to give any assistant that speaks the Model Context Protocol tools to check sites, domains, chains and keys, scan code, build a CBOM and fetch fix steps. The repository also ships an agent skill and a Claude Code plugin: <code>/plugin marketplace add 0xGrimnir/postcurve</code>.</p>
+<pre><code>{
+  "mcpServers": {
+    "postcurve": { "command": "postcurve", "args": ["mcp"] }
+  }
+}</code></pre>
 
     <h2>GitHub Action</h2>
-    <p>Fail a build, or a weekly scheduled job, when any of your domains chains to a P-256 CA.</p>
+    <p>Fail a build, or a weekly scheduled job, when any of your domains chains to a P-256 CA or root.</p>
 <pre><code>name: PostCurve
 on:
   schedule:
@@ -118,10 +141,16 @@ jobs:
 
     <h2>API</h2>
     <p>Free for reasonable use, with per-network rate limits. JSON responses.</p>
-<pre><code data-api>GET  https://api.postcurve.dev/api/check?host=example.com      # HTTPS chain and post-quantum key exchange
-GET  https://api.postcurve.dev/api/domain?host=example.com     # DNSSEC, mail servers, login signing keys
+<pre><code data-api>GET  https://api.postcurve.dev/api/check?host=example.com      # chain, 2027 dates, key exchange, HTTP/3
+GET  https://api.postcurve.dev/api/domain?host=example.com     # DNSSEC, CAA, mail, DKIM, signing keys, SSH, ports, VPN
 POST https://api.postcurve.dev/api/bulk  {"hosts": [...]}      # up to 25 domains
-GET  https://api.postcurve.dev/api/discover?domain=example.com # hostnames from Certificate Transparency
+POST https://api.postcurve.dev/api/chain {"pem": "..."}        # a pasted certificate chain
+GET  https://api.postcurve.dev/api/discover?domain=example.com # hostnames and issuing CAs from Certificate Transparency
+GET  https://api.postcurve.dev/api/keys?github=octocat         # or ?gitlab=USER, ?email=ADDRESS
+GET  https://api.postcurve.dev/api/fix?server=nginx&amp;host=example.com  # fix steps
+GET  https://api.postcurve.dev/api/cbom?host=example.com       # CycloneDX 1.6 CBOM
+GET  https://api.postcurve.dev/api/attest?host=example.com     # signed result (Ed25519 JWS)
+GET  https://api.postcurve.dev/.well-known/jwks.json           # key to verify signed results
 GET  https://api.postcurve.dev/api/badge?host=example.com      # SVG badge</code></pre>
   </section>
 </div>

@@ -1,18 +1,22 @@
 # PostCurve
 
-> PostCurve is a free, open-source checker (Apache 2.0) for Chrome's 15 March 2027 distrust of ECDSA P-256 certificate authority keys, hybrid post-quantum key exchange (X25519MLKEM768), and ECDSA P-256 elsewhere in a domain's public cryptography: DNSSEC, mail servers, OpenID Connect signing keys and SSH. Created by Tyler L. Jones (https://orcid.org/0009-0007-5393-7584).
+> PostCurve is a free, open-source checker (Apache 2.0) for the 2027 distrust of ECDSA P-256 certificate authority keys in Windows, Chrome and Microsoft Edge, for hybrid post-quantum key exchange (X25519MLKEM768), and for ECDSA P-256 elsewhere in a domain's public cryptography: DNSSEC, CAA, mail and DKIM, OpenID Connect signing keys, SSH, other TLS ports, IKEv2 VPNs and published SSH and PGP keys. Created by Tyler L. Jones (https://orcid.org/0009-0007-5393-7584).
 
 Key facts:
-- As of 15 March 2027, Chrome intends to stop trusting CA keys that use ECDSA P-256 (secp256r1). Sites whose certificates chain to a P-256 CA need a new certificate from a CA without a P-256 key, ideally CNSA 1.0 compliant (Chrome Security Team, 3 December 2026).
+- 23 February 2027: Windows removes trust in ECDSA P-256 root certificates (Microsoft Trusted Root Program, 4 December 2026).
+- 15 March 2027: Chrome and Microsoft Edge (and apps using WebView2) intend to stop trusting CA keys that use ECDSA P-256 (secp256r1). Sites whose certificates chain to a P-256 CA need a new certificate from a CA without a P-256 key, ideally CNSA 1.0 compliant (Chrome Security Team, 3 December 2026; Microsoft Edge, 4 December 2026).
 - The rule concerns the CA keys in a site's chain, not the site's own key.
-- PostCurve checks the served chain and the trust paths a browser builds, including roots the server never sends.
+- PostCurve checks the served chain and the trust paths a browser builds, including roots the server never sends, and shows the Windows, Edge and Chrome status for each.
+- It reads the key-exchange group a browser-style handshake actually negotiates (and HelloRetryRequests), every group and TLS version the server accepts, and HTTP/3 (QUIC).
+- Outputs: per-server fix steps, Markdown and printable reports with an executive summary, CycloneDX 1.6 CBOM, and Ed25519-signed results (JWS) verifiable against https://api.postcurve.dev/.well-known/jwks.json
 - Check a domain: https://postcurve.dev/?host=example.com
 - API (JSON): https://api.postcurve.dev/api/check?host=example.com
+- MCP server: `postcurve mcp`
 
 ## Docs
-- [Guide: Chrome's P-256 CA distrust on 15 March 2027](https://postcurve.dev/chrome-p256-ca-distrust/): what changes, who is affected, how to check and fix
-- [Glossary](https://postcurve.dev/glossary/): P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256
-- [Tools](https://postcurve.dev/tools.html): command-line tool, GitHub Action, README badge, API
+- [Guide: the 2027 P-256 CA distrust in Windows, Chrome and Edge](https://postcurve.dev/chrome-p256-ca-distrust/): what changes, who is affected, how to check and fix
+- [Glossary](https://postcurve.dev/glossary/): P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256, WebView2, HelloRetryRequest, CAA, DKIM, IKEv2, CBOM
+- [Tools](https://postcurve.dev/tools.html): command-line tool (with code, key and binary scanning), MCP server, GitHub Action, README badge, API
 
 ## Source
 - [GitHub repository](https://github.com/0xGrimnir/postcurve): Go source, Apache License 2.0

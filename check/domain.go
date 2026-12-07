@@ -70,8 +70,13 @@ type DomainReport struct {
 
 // DomainOptions turns optional checks on.
 type DomainOptions struct {
-	SSH bool // connect to port 22 and read the key-exchange offer
+	SSH      bool // connect to port 22 and read the key-exchange offer
+	Services bool // TLS on 465, 587, 636, 993, 995 and 8443
+	VPN      bool // IKEv2 on UDP 500 at common VPN hostnames
 }
+
+// AllDomainChecks turns every optional check on.
+var AllDomainChecks = DomainOptions{SSH: true, Services: true, VPN: true}
 
 // CheckDomain runs the DNSSEC, mail and signing-key checks (and SSH if asked) in parallel.
 func (ck *Checker) CheckDomain(ctx context.Context, host string, opt DomainOptions) *DomainReport {
@@ -85,11 +90,19 @@ func (ck *Checker) CheckDomainProgress(ctx context.Context, host string, opt Dom
 	rep.Zone = ck.ZoneApex(ctx, host)
 	jobs := []func() Section{
 		func() Section { return ck.CheckDNSSEC(ctx, rep.Zone) },
+		func() Section { return ck.CheckCAA(ctx, host, rep.Zone) },
 		func() Section { return ck.CheckMail(ctx, host, rep.Zone) },
+		func() Section { return ck.CheckDKIM(ctx, rep.Zone) },
 		func() Section { return ck.CheckSigningKeys(ctx, host) },
 	}
 	if opt.SSH {
 		jobs = append(jobs, func() Section { return ck.CheckSSH(ctx, host) })
+	}
+	if opt.Services {
+		jobs = append(jobs, func() Section { return ck.CheckServices(ctx, host) })
+	}
+	if opt.VPN {
+		jobs = append(jobs, func() Section { return ck.CheckVPN(ctx, rep.Zone) })
 	}
 	rep.Sections = make([]Section, len(jobs))
 	var wg sync.WaitGroup
@@ -164,9 +177,12 @@ type Summary struct {
 	Rank      int      `json:"rank,omitempty"`
 	Verdict   string   `json:"verdict"`
 	P256CA    string   `json:"p256CA,omitempty"`
-	P256CAs   []string `json:"p256CAs,omitempty"`    // subjects of P-256 CA certificates
-	P256Orgs  []string `json:"p256CAOrgs,omitempty"` // their organizations
+	P256CAs   []string `json:"p256CAs,omitempty"`     // subjects of P-256 CA certificates
+	P256Orgs  []string `json:"p256CAOrgs,omitempty"`  // their organizations
+	WinRoot   string   `json:"windowsRoot,omitempty"` // affected | at-risk | clear | unknown
 	HybridPQ  *bool    `json:"hybridPQ,omitempty"`
+	DefaultPQ *bool    `json:"defaultPQ,omitempty"`
+	Group     string   `json:"defaultGroup,omitempty"`
 	LeafKey   string   `json:"leafKey,omitempty"`
 	Issuer    string   `json:"issuer,omitempty"`
 	IssuerOrg string   `json:"issuerOrg,omitempty"`
@@ -178,7 +194,10 @@ type Summary struct {
 // Summarize flattens a Result.
 func Summarize(r *Result) Summary {
 	s := Summary{Host: r.Host, Verdict: r.Verdict, P256CA: r.P256CA, HybridPQ: r.HybridPQ,
-		CDN: r.CDN, TLS: r.TLSVer, Error: r.Error}
+		DefaultPQ: r.DefaultPQ, Group: r.DefaultGroup, CDN: r.CDN, TLS: r.TLSVer, Error: r.Error}
+	if r.Verdict != "error" {
+		s.WinRoot, _ = rootP256(r.Paths)
+	}
 	if len(r.Served) > 0 {
 		s.LeafKey = r.Served[0].KeyType
 		s.Issuer = r.Served[0].Issuer

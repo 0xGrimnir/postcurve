@@ -136,7 +136,7 @@
   }
 
   /* ---------- Tabs ---------- */
-  var tabs = ["one", "bulk", "find"];
+  var tabs = ["one", "bulk", "find", "chain", "keys"];
   function selectTab(name, focus) {
     tabs.forEach(function (t) {
       var b = $("tab-" + t), p = $("panel-" + t), on = t === name;
@@ -160,7 +160,14 @@
 
   /* ---------- Glossary hints ---------- */
   var TERMS = [
-    ["ECDSA P-256", "p-256", "The elliptic curve Chrome stops trusting in CA keys from 15 March 2027."],
+    ["ECDSA P-256", "p-256", "The elliptic curve Windows, Chrome and Edge stop trusting in CA certificates in 2027."],
+    ["HelloRetryRequest", "hrr", "The server asks the browser to start the handshake again with a different key share."],
+    ["CAA", "caa", "DNS records listing which certificate authorities may issue certificates for a domain."],
+    ["DKIM", "dkim", "Signatures that prove an email came from your domain."],
+    ["CBOM", "cbom", "Cryptographic bill of materials: an inventory of algorithms, keys and certificates."],
+    ["HTTP/3", "quic", "HTTP over QUIC, on UDP port 443. It has its own TLS handshake."],
+    ["IKEv2", "ikev2", "The key exchange protocol most IPsec VPNs use."],
+    ["WebView2", "webview2", "The Edge engine Windows apps embed; it follows Edge's certificate rules."],
     ["X25519MLKEM768", "x25519mlkem768", "Hybrid post-quantum key exchange: classical X25519 plus ML-KEM-768."],
     ["Certificate Transparency", "ct", "Public logs of every certificate publicly trusted CAs issue."],
     ["algorithm 13", "dnssec-13", "DNSSEC signatures made with ECDSA P-256."],
@@ -173,7 +180,7 @@
     ["ML-KEM", "ml-kem", "NIST's post-quantum key exchange standard (FIPS 203)."],
     ["ES256", "es256", "Login-token signatures made with ECDSA P-256."],
     ["P-384", "p-384", "The larger NIST curve; a common replacement for P-256."],
-    ["P-256", "p-256", "The elliptic curve Chrome stops trusting in CA keys from 15 March 2027."]
+    ["P-256", "p-256", "The elliptic curve Windows, Chrome and Edge stop trusting in CA certificates in 2027."]
   ];
   var termRe = new RegExp("(^|[^\\w-])(" + TERMS.map(function (t) { return t[0].replace(/[.*+?^${}()|[\]\\-]/g, "\\$&"); }).join("|") + ")(?![\\w-])", "gi");
   function termFor(word) {
@@ -204,13 +211,14 @@
   /* ---------- One domain ---------- */
   var headline = { fail: "Action needed.", warn: "Ready, with upgrades.", pass: "Ready.", error: "Couldn't check." };
   var sevRank = { fail: 0, warn: 1, info: 2, pass: 3 };
-  var lastOne = null, lastDomain = null;
+  var lastOne = null, lastDomain = null, lastKind = "one";
 
   var STEPS = [
     ["resolve", "Finding the server"],
     ["handshake", "TLS handshake"],
     ["chain", "Reading the certificate chain"],
-    ["pq", "Testing post-quantum key exchange"]
+    ["pq", "Testing post-quantum key exchange"],
+    ["extras", "TLS versions, key-exchange groups and HTTP/3"]
   ];
   function progressHTML(host) {
     return '<h2 class="progress-title">Checking ' + esc(host) + "</h2>" +
@@ -238,10 +246,10 @@
     (r.servedChain || []).forEach(function (c) { served[c.sha256] = true; });
     var used = {};
     var items = path.map(function (c, i) {
-      var caBad = i > 0 && c.isP256, mine = i === 0 && c.isP256;
+      var caBad = i > 0 && c.isP256, mine = i === 0 && c.isP256, isRoot = i > 0 && (c.selfSigned || i === path.length - 1);
       var role = i === 0 ? "Your certificate" : (c.selfSigned || i === path.length - 1 ? "Root CA" : "Intermediate CA");
       if (i > 0 && !served[c.sha256]) role += ", from the browser's root store";
-      var flag = caBad ? '<p class="flag">' + glossify("P-256 CA key. Chrome stops trusting this on 15 March 2027.", used) + "</p>"
+      var flag = caBad ? '<p class="flag">' + glossify(isRoot ? "P-256 root. Windows stops trusting it on 23 February 2027; Chrome and Edge on 15 March 2027." : "P-256 CA key. Chrome and Edge stop trusting this on 15 March 2027.", used) + "</p>"
         : mine ? '<p class="flag">P-256 key on your own certificate. Allowed, but worth replacing.</p>' : "";
       return '<li class="link' + (caBad ? " bad" : "") + (mine ? " mine-p256" : "") + '"><span class="node" aria-hidden="true"></span>' +
         '<p class="role">' + esc(role) + "</p><p class=\"name\">" + esc(c.subject) + "</p>" +
@@ -272,7 +280,8 @@
   /* ---------- Since your last check ---------- */
   var FIXED_LABEL = {
     p256ca: "No longer chains to a P-256 CA", leafkey: "Your certificate key was upgraded",
-    pqkex: "Post-quantum key exchange is on", trust: "The certificate is trusted again", expiry: "The certificate was renewed"
+    pqkex: "Post-quantum key exchange is on", trust: "The certificate is trusted again", expiry: "The certificate was renewed",
+    winroot: "No longer ends at a P-256 root", h3: "HTTP/3 uses post-quantum key exchange", tlsold: "TLS 1.0 and 1.1 are off"
   };
   function diffHTML(prev, r) {
     if (!prev) return { html: "", fixedAll: false };
@@ -308,60 +317,24 @@
     return { html: html, fixedAll: prevIssues > 0 && fixed === prevIssues };
   }
 
-  /* ---------- Fix it: per-server steps ---------- */
-  var SERVERS = [["nginx", "nginx"], ["apache", "Apache"], ["caddy", "Caddy"], ["haproxy", "HAProxy"], ["iis", "IIS / Windows"], ["cloudflare", "Cloudflare"], ["acme", "certbot / acme.sh"]];
-  function fixSteps(id, host, need) {
-    var H = host, s = [];
-    var newCert = "Get the replacement certificate first (the certbot / acme.sh tab shows how), or ask your CA for one issued from a P-384 or RSA-3072+ CA key.";
-    switch (id) {
-      case "nginx":
-        if (need.ca || need.key) s.push(["Install the new certificate with its full chain", newCert,
-          "ssl_certificate     /etc/letsencrypt/live/" + H + "/fullchain.pem;\nssl_certificate_key /etc/letsencrypt/live/" + H + "/privkey.pem;"]);
-        if (need.pq) s.push(["Accept post-quantum key exchange", "Needs nginx built against OpenSSL 3.5 or later. Run nginx -V to check.",
-          "# in the http or server block\nssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;"]);
-        s.push(["Apply", "Test the configuration, then reload without dropping connections.", "sudo nginx -t && sudo systemctl reload nginx"]);
-        break;
-      case "apache":
-        if (need.ca || need.key) s.push(["Install the new certificate with its full chain", newCert,
-          "SSLCertificateFile    /etc/letsencrypt/live/" + H + "/fullchain.pem\nSSLCertificateKeyFile /etc/letsencrypt/live/" + H + "/privkey.pem"]);
-        if (need.pq) s.push(["Accept post-quantum key exchange", "Needs Apache httpd linked against OpenSSL 3.5 or later.",
-          "SSLProtocol -all +TLSv1.2 +TLSv1.3\nSSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp384r1"]);
-        s.push(["Apply", "On Red Hat-style systems the service is httpd rather than apache2.", "sudo apachectl configtest && sudo systemctl reload apache2"]);
-        break;
-      case "caddy":
-        if (need.key || need.ca) s.push(["Ask for a P-384 key", "Add this to the global options block at the top of your Caddyfile. Caddy uses it the next time it issues the certificate.",
-          "{\n\tkey_type p384\n}"]);
-        if (need.pq) s.push(["Accept post-quantum key exchange", "Recent Caddy releases offer X25519MLKEM768 by default. Upgrade Caddy and remove any custom curves list from your tls directive.", "caddy upgrade"]);
-        s.push(["Apply", "Reload Caddy to pick up the change.", "caddy reload --config /etc/caddy/Caddyfile"]);
-        break;
-      case "haproxy":
-        if (need.ca || need.key) s.push(["Install the new certificate with its full chain", "HAProxy reads one PEM file holding the full chain and the private key. " + newCert,
-          "frontend https\n    bind :443 ssl crt /etc/haproxy/certs/" + H + ".pem"]);
-        if (need.pq) s.push(["Accept post-quantum key exchange", "Needs HAProxy built against OpenSSL 3.5 or later.",
-          "global\n    ssl-default-bind-curves X25519MLKEM768:X25519:P-384"]);
-        s.push(["Apply", "Check the configuration, then reload.", "sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy"]);
-        break;
-      case "iis":
-        if (need.ca || need.key) s.push(["Request a P-384 certificate", "Save this as request.inf, create the request with certreq, send request.csr to your CA, then import the issued certificate under Server Certificates in IIS Manager and select it in the site's https binding.",
-          '[NewRequest]\nSubject = "CN=' + H + '"\nKeyAlgorithm = ECDSA_P384\nKeyLength = 384\nHashAlgorithm = SHA384\nProviderName = "Microsoft Software Key Storage Provider"\nMachineKeySet = TRUE\nRequestType = PKCS10\n[Extensions]\n2.5.29.17 = "{text}"\n_continue_ = "dns=' + H + '"\n\n# then, in PowerShell:\ncertreq -new request.inf request.csr']);
-        if (need.pq) s.push(["Post-quantum key exchange", "Support depends on your Windows Server version. Check Microsoft's current documentation, or put a proxy or CDN that supports X25519MLKEM768 in front of IIS.", ""]);
-        break;
-      case "cloudflare":
-        if (need.ca || need.key) s.push(["Change the edge certificate", "In the Cloudflare dashboard open SSL/TLS, then Edge Certificates. Check which certificate authority issues your edge certificate and choose one without a P-256 CA key, or follow Cloudflare's guidance for 15 March. Cloudflare manages the edge key itself.", ""]);
-        if (need.pq) s.push(["Post-quantum key exchange", "Cloudflare offers X25519MLKEM768 to browsers at its edge. If this check says it's off, make sure the hostname is proxied (orange cloud) and no custom TLS settings restrict it.", ""]);
-        break;
-      case "acme":
-        s.push(["Reissue with a P-384 key (certbot)", "Let's Encrypt's current ECDSA chain uses P-384 keys, so this fixes both your key and the chain. Reload your web server afterwards.",
-          "sudo certbot renew --cert-name " + H + " --key-type ecdsa --elliptic-curve secp384r1 --force-renewal"]);
-        s.push(["Or RSA-3072 (certbot)", "If some of your clients can't use ECDSA.", "sudo certbot renew --cert-name " + H + " --key-type rsa --rsa-key-size 3072 --force-renewal"]);
-        s.push(["acme.sh", "Then reinstall the certificate with your usual --install-cert command.", "acme.sh --issue -d " + H + " --keylength ec-384 --force"]);
-        break;
-    }
-    return s;
+  /* ---------- Fix it: per-server steps (from the API, one source for site, CLI and MCP) ---------- */
+  var SERVERS = [["nginx", "nginx"], ["apache", "Apache"], ["caddy", "Caddy"], ["haproxy", "HAProxy"], ["iis", "IIS / Windows"], ["go", "Go"], ["node", "Node.js"],
+    ["cloudflare", "Cloudflare"], ["cloudfront", "CloudFront"], ["acme", "certbot / acme.sh"]];
+  var fixCache = {};
+  function needsFor(r) {
+    var n = { ca: false, key: false, pq: false };
+    (r.findings || []).forEach(function (f) {
+      var bad = f.severity === "fail" || f.severity === "warn";
+      if (f.id === "p256ca" || f.id === "winroot") n.ca = n.ca || bad;
+      if (f.id === "leafkey") n.key = n.key || bad;
+      if (f.id === "pqkex" || f.id === "h3") n.pq = n.pq || bad;
+    });
+    return n;
   }
   function defaultServer(r, need) {
     var sv = (r.server || "").toLowerCase();
     if (r.cdn === "Cloudflare") return "cloudflare";
+    if (r.cdn === "Amazon CloudFront") return "cloudfront";
     if (sv.indexOf("nginx") >= 0) return "nginx";
     if (sv.indexOf("apache") >= 0) return "apache";
     if (sv.indexOf("caddy") >= 0) return "caddy";
@@ -371,23 +344,32 @@
   function codeBox(code) {
     return '<div class="codebox"><pre><code>' + esc(code) + '</code></pre><button class="copy" type="button" data-act="copy-code">Copy</button></div>';
   }
-  function fixPanel(id, host, need) {
-    return fixSteps(id, host, need).map(function (st) {
-      return "<h4>" + esc(st[0]) + "</h4><p>" + glossify(esc(st[1])) + "</p>" + (st[2] ? codeBox(st[2]) : "");
-    }).join("");
+  function loadFixPanel(id, host, need) {
+    var panel = $("fix-panel");
+    if (!panel) return;
+    var key = [id, host, need.ca, need.key, need.pq].join("|");
+    var show = function (steps) {
+      if (!$("fix-panel")) return;
+      $("fix-panel").innerHTML = steps.map(function (st) {
+        return "<h4>" + esc(st.title) + "</h4><p>" + glossify(esc(st.text)) + "</p>" + (st.code ? codeBox(st.code) : "");
+      }).join("");
+    };
+    if (fixCache[key]) { show(fixCache[key]); return; }
+    panel.innerHTML = '<p class="pending">Loading steps…</p>';
+    api("/api/fix?server=" + id + "&host=" + encodeURIComponent(host) + (need.ca ? "&ca=1" : "") + (need.key ? "&key=1" : "") + (need.pq ? "&pq=1" : ""))
+      .then(function (j) { fixCache[key] = j.steps || []; show(fixCache[key]); })
+      .catch(function (e) { if ($("fix-panel")) $("fix-panel").innerHTML = '<p class="pending">' + esc(e.message) + "</p>"; });
   }
   function fixFor(host, id) {
     var name = "";
     SERVERS.forEach(function (s) { if (s[0] === id) name = s[1]; });
     return "Steps for " + esc(host) + " on " + esc(name);
   }
-  function fixesHTML(r) {
-    var f = {};
-    (r.findings || []).forEach(function (x) { f[x.id] = x.severity; });
-    var bad = function (s) { return s === "fail" || s === "warn"; };
-    var need = { ca: bad(f.p256ca), key: bad(f.leafkey), pq: bad(f.pqkex) };
+  function fixesHTML(r, chainOnly) {
+    var need = needsFor(r);
+    if (chainOnly) need.pq = false;
     if (!need.ca && !need.key && !need.pq) return { html: "", need: need };
-    var def = defaultServer(r, need);
+    var def = chainOnly ? "acme" : defaultServer(r, need);
     var detected = r.cdn || (r.server ? r.server.split("/")[0] : "");
     var tabsHtml = SERVERS.map(function (s) {
       var on = s[0] === def;
@@ -396,9 +378,42 @@
     }).join("");
     var html = '<div class="block fixes" id="fixes"><div class="block-head"><h3>Fix it</h3><p id="fix-for">' + fixFor(r.host, def) + "</p></div>" +
       '<div class="tabs" role="tablist" aria-label="Server type">' + tabsHtml + "</div>" +
-      '<div class="fix-panel" role="tabpanel" id="fix-panel" aria-labelledby="fixtab-' + def + '">' + fixPanel(def, r.host, need) + "</div>" +
+      '<div class="fix-panel" role="tabpanel" id="fix-panel" aria-labelledby="fixtab-' + def + '"></div>' +
       '<p class="hint">Then press <b>Check again</b> at the top to confirm the fix.</p></div>';
-    return { html: html, need: need };
+    return { html: html, need: need, server: def };
+  }
+
+  /* ---------- Who will warn, and when ---------- */
+  var PLATFORM_LABEL = { blocked: "Will warn", "at-risk": "At risk", ok: "Keeps trusting", unknown: "Unknown" };
+  var PLATFORM_SEV = { blocked: "fail", "at-risk": "warn", ok: "pass", unknown: "info" };
+  function fmtDate(iso) {
+    var d = new Date(iso + "T00:00:00Z");
+    return d.getUTCDate() + " " + ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][d.getUTCMonth()] + " " + d.getUTCFullYear();
+  }
+  function platformsHTML(r) {
+    if (!r.platforms || !r.platforms.length) return "";
+    var rows = r.platforms.map(function (p) {
+      var days = Math.ceil((Date.parse(p.date + "T00:00:00Z") - Date.now()) / 86400000);
+      return '<tr><td><b>' + esc(p.name) + "</b>" + (p.note ? '<br><span class="hint" style="margin:0">' + esc(p.note) + "</span>" : "") + "</td>" +
+        "<td>" + esc(fmtDate(p.date)) + (days > 0 ? '<br><span class="hint" style="margin:0">' + plural(days, "day") + "</span>" : "") + "</td>" +
+        "<td>" + esc(p.rule) + "</td>" +
+        '<td><span class="pill ' + (PLATFORM_SEV[p.status] || "") + '">' + esc(PLATFORM_LABEL[p.status] || p.status) + "</span></td></tr>";
+    }).join("");
+    return '<div class="block"><div class="block-head"><h3>Who will warn, and when</h3><p>The announced 2027 changes, for this chain</p></div>' +
+      '<div class="table-wrap platforms"><table><thead><tr><th>Platform</th><th>Date</th><th>Rule</th><th>This site</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>";
+  }
+  function connectionHTML(r) {
+    var kv = [];
+    if (r.tlsVersions && r.tlsVersions.length) kv.push(["Protocol versions", r.tlsVersions.join(", ")]);
+    if (r.defaultGroup) kv.push(["A browser-style handshake gets", r.defaultGroup + (r.helloRetry ? " (after a HelloRetryRequest)" : "")]);
+    if (r.groups && r.groups.length) kv.push(["Key exchange groups accepted", r.groups.join(", ")]);
+    if (r.http3) {
+      var h = r.http3;
+      kv.push(["HTTP/3 (QUIC)", h.group ? h.group + (h.pq ? ", post-quantum" : "") : h.reached ? (h.closed || h.error || "answered") : (h.advertised ? "advertised, but no answer on UDP 443" : "not offered")]);
+    }
+    if (!kv.length) return "";
+    return '<div class="block"><div class="block-head"><h3>Connection</h3><p>What your server accepts</p></div><dl class="kvlist">' +
+      kv.map(function (x) { return "<div><dt>" + esc(x[0]) + "</dt><dd>" + glossify(esc(x[1])) + "</dd></div>"; }).join("") + "</dl></div>";
   }
 
   function badgeHTML(host) {
@@ -415,37 +430,53 @@
       '<button class="linkbtn" type="button" data-act="download-report" data-kind="' + kind + '">Download report (.md)</button>' +
       '<button class="linkbtn" type="button" data-act="print">Print or save as PDF</button>';
   }
+  function proofButtons(host) {
+    var q = "?host=" + encodeURIComponent(host);
+    return '<a class="linkbtn" href="' + esc(API + "/api/cbom" + q) + '" download>Download CBOM</a>' +
+      '<a class="linkbtn" href="' + esc(API + "/api/attest" + q) + '" download title="A copy of this result signed by PostCurve, which anyone can verify">Signed result</a>';
+  }
   function printHead() {
     return '<p class="print-head">PostCurve report, generated ' + esc(new Date().toLocaleString()) + ". " + esc(SITE.replace(/^https?:\/\//, "")) + "</p>";
   }
 
-  function renderOne(r, prev) {
-    lastOne = r; lastDomain = null;
+  var DSECTIONS = [["dnssec", "DNSSEC"], ["caa", "CAA"], ["mail", "Mail servers"], ["dkim", "DKIM"], ["signing", "Login signing keys"],
+    ["ssh", "SSH"], ["services", "Other TLS ports"], ["vpn", "VPN gateways"]];
+  function renderOne(r, prev, opts) {
+    opts = opts || {};
+    var chainOnly = !!opts.chain;
+    lastOne = r; lastDomain = null; lastKind = chainOnly ? "chain" : "one";
     var v = r.verdict || "error";
-    var diff = v === "error" ? { html: "", fixedAll: false } : diffHTML(prev, r);
+    var diff = v === "error" || chainOnly ? { html: "", fixedAll: false } : diffHTML(prev, r);
     var title = diff.fixedAll && v === "pass" ? "Fixed." : (headline[v] || headline.error);
-    var meta = [r.tlsVersion, r.cdn ? "served by " + r.cdn : (r.server ? r.server : "")].filter(Boolean).join("  ·  ");
-    var fx = v === "error" ? { html: "", need: {} } : fixesHTML(r);
+    var meta = chainOnly ? "pasted chain" : [r.tlsVersion, r.cdn ? "served by " + r.cdn : (r.server ? r.server : "")].filter(Boolean).join("  ·  ");
+    var fx = v === "error" ? { html: "", need: {} } : fixesHTML(r, chainOnly);
+    var actions = chainOnly ? exportButtons("one") :
+      '<button class="linkbtn" type="button" data-act="recheck" data-host="' + esc(r.host) + '">Check again</button>' +
+      '<button class="linkbtn" type="button" data-act="copy-link">Copy link</button>' + (v !== "error" ? exportButtons("one") + proofButtons(r.host) : "");
     var html = printHead() + '<div class="verdict ' + esc(v) + '"><div>' +
       "<h2>" + esc(title) + "</h2>" +
       '<p class="host">' + esc(r.host) + (meta ? "  ·  " + esc(meta) : "") + "</p>" +
       "<p>" + esc(r.error ? r.summary + " " + r.error : r.summary) + "</p>" +
-      '<div class="actions"><button class="linkbtn" type="button" data-act="recheck" data-host="' + esc(r.host) + '">Check again</button>' +
-      '<button class="linkbtn" type="button" data-act="copy-link">Copy link</button>' + (v !== "error" ? exportButtons("one") : "") + "</div></div></div>";
+      '<div class="actions">' + actions + "</div></div></div>";
     if (v !== "error") {
-      var hide = fx.html ? { p256ca: fx.need.ca, leafkey: fx.need.key, pqkex: fx.need.pq } : null;
-      html += diff.html + chainHTML(r) + findingsHTML(r.findings, "What we found", { hideFix: hide }) +
-        '<p class="hint" style="margin:-40px 0 64px">Why this matters: <a href="/chrome-p256-ca-distrust/">Chrome\'s P-256 CA distrust, explained</a>.</p>' +
-        fx.html +
-        '<div class="block" id="beyond-result"><div class="block-head"><h3>Beyond HTTPS</h3><p>DNSSEC, mail servers and login signing keys</p></div>' +
-        '<ol class="progress" id="dprogress">' +
-        [["dnssec", "DNSSEC"], ["mail", "Mail servers"], ["signing", "Login signing keys"]].map(function (s) {
-          return '<li data-step="' + s[0] + '" class="active"><span class="st" aria-hidden="true"></span><span>' + s[1] + '</span><span class="dt"></span></li>';
-        }).join("") + "</ol></div>" +
-        badgeHTML(r.host);
+      var hide = fx.html ? { p256ca: fx.need.ca, winroot: fx.need.ca, leafkey: fx.need.key, pqkex: fx.need.pq, h3: fx.need.pq } : null;
+      // The groups list is shown under Connection, so leave it out of the findings.
+      var shown = (r.findings || []).filter(function (f) { return f.id !== "groups"; });
+      html += diff.html + platformsHTML(r) + chainHTML(r) + findingsHTML(shown, "What we found", { hideFix: hide }) +
+        '<p class="hint" style="margin:-40px 0 64px">Why this matters: <a href="/chrome-p256-ca-distrust/">the 2027 P-256 CA distrust, explained</a>.</p>' +
+        connectionHTML(r) + fx.html;
+      if (!chainOnly) {
+        html += '<div class="block" id="beyond-result"><div class="block-head"><h3>Beyond HTTPS</h3><p>DNS, mail, signing keys, SSH, other ports and VPN</p></div>' +
+          '<ol class="progress" id="dprogress">' +
+          DSECTIONS.map(function (s) {
+            return '<li data-step="' + s[0] + '" class="active"><span class="st" aria-hidden="true"></span><span>' + s[1] + '</span><span class="dt"></span></li>';
+          }).join("") + "</ol></div>" +
+          badgeHTML(r.host);
+      }
     }
     out.innerHTML = html;
-    if (v !== "error") loadDomain(r.host);
+    if (fx.html) loadFixPanel(fx.server, r.host, fx.need);
+    if (v !== "error" && !chainOnly) loadDomain(r.host);
   }
 
   function loadDomain(host) {
@@ -461,12 +492,23 @@
         if (s.id === "mail" && det.servers) det.servers.forEach(function (m) {
           kv.push(m.host + (m.reached ? (m.starttls ? "  STARTTLS " + (m.tlsVersion || "") : "  no STARTTLS") : "  unreachable"));
         });
+        if (s.id === "dnssec" && det.keys && det.keys.length) kv.push("Keys: " + det.keys.join(", "));
         if (s.id === "signing" && det.keys) kv.push(det.keys.join(", "));
+        if (s.id === "caa" && det.name) kv.push("At " + det.name + ": issue " + ((det.issue || []).join(", ") || "none") + (det.issueWild ? "; wildcard " + det.issueWild.join(", ") : ""));
+        if (s.id === "dkim" && det.keys) det.keys.forEach(function (k) { kv.push(k.selector + "._domainkey  " + (k.revoked ? "revoked" : k.keyType + (k.bits && k.keyType === "RSA" ? " " + k.bits + "-bit" : ""))); });
+        if (s.id === "ssh" && det.software) kv.push(det.software + (det.kexAlgorithms ? "  ·  key exchange: " + det.kexAlgorithms.slice(0, 4).join(", ") + (det.kexAlgorithms.length > 4 ? "…" : "") : ""));
+        if (s.id === "services" && det.services) det.services.forEach(function (sv) {
+          if (sv.open) kv.push(sv.service + " (" + sv.port + ")  " + (sv.tlsVersion ? sv.tlsVersion + (sv.hybridPQ ? ", post-quantum" : "") + (sv.leafKey ? ", " + sv.leafKey : "") : "open, no TLS"));
+        });
+        if (s.id === "vpn" && det.gateways) det.gateways.forEach(function (g) {
+          kv.push(g.host + "  " + (g.reached ? [g.group, g.additionalKeyExchange, g.encryption, g.prf].filter(Boolean).join(", ") || "answered" : "no IKEv2 answer"));
+        });
         var body = kv.map(function (x) { return '<p class="kv">' + esc(x) + "</p>"; }).join("") + findingsHTML(s.findings);
         return '<details><summary><span class="mark ' + esc(s.status) + '" aria-hidden="true"></span><span class="t">' + esc(s.title) +
           '</span><span class="s">' + esc(s.summary) + '</span><span class="chev">details</span></summary><div class="body">' + body + "</div></details>";
       }).join("");
-      box.innerHTML = '<div class="block-head"><h3>Beyond HTTPS</h3><p>Zone ' + esc(d.zone) + '</p></div><div class="ledger">' + rows + "</div>";
+      box.innerHTML = '<div class="block-head"><h3>Beyond HTTPS</h3><p>Zone ' + esc(d.zone) + '</p></div><div class="ledger">' + rows + "</div>" +
+        '<p class="hint">Download the CBOM after this finishes to include these results.</p>';
     }).catch(function (e) {
       var list = $("dprogress");
       if (list) list.outerHTML = '<p class="pending">' + esc(e.message) + "</p>";
@@ -499,32 +541,38 @@
   function pq(b) { return b === true ? "yes" : b === false ? "no" : "unknown"; }
   var p256Label = { affected: "chains to P-256", "at-risk": "at risk", clear: "clear", unknown: "unknown" };
   var p256Sev = { affected: "fail", "at-risk": "warn", clear: "pass" };
+  var winLabel = { affected: "P-256 root", "at-risk": "at risk", clear: "clear", unknown: "unknown" };
+  function pqText(s) {
+    if (s.hybridPQ === true && s.defaultPQ === false) return "not default";
+    return pq(s.hybridPQ);
+  }
 
   function renderBulk(rows) {
     lastBulk = rows;
     var counts = { affected: 0, pq: 0, err: 0 };
     rows.forEach(function (s) {
       if (s.verdict === "error") counts.err++;
-      if (s.p256CA === "affected") counts.affected++;
+      if (s.p256CA === "affected" || s.windowsRoot === "affected") counts.affected++;
       if (s.hybridPQ === true) counts.pq++;
     });
     var ok = rows.length - counts.err;
-    var line = plural(rows.length, "domain") + " checked. " + counts.affected + " chain to a P-256 CA, " +
+    var line = plural(rows.length, "domain") + " checked. " + counts.affected + " will be distrusted by Windows, Chrome or Edge, " +
       counts.pq + " of " + ok + " support post-quantum key exchange" + (counts.err ? ", " + counts.err + " couldn't be checked." : ".");
     var body = rows.map(function (s) {
       if (s.verdict === "error") {
-        return '<tr><td class="mono">' + esc(s.host) + '</td><td><span class="pill">error</span></td><td colspan="4">' + esc(s.error) + "</td></tr>";
+        return '<tr><td class="mono">' + esc(s.host) + '</td><td><span class="pill">error</span></td><td colspan="5">' + esc(s.error) + "</td></tr>";
       }
       return '<tr><td class="mono"><a href="?host=' + encodeURIComponent(s.host) + '" data-act="open" data-host="' + esc(s.host) + '">' + esc(s.host) + "</a></td>" +
         '<td><span class="pill ' + esc(s.verdict) + '">' + esc(s.verdict) + "</span></td>" +
         '<td><span class="pill ' + (p256Sev[s.p256CA] || "") + '">' + esc(p256Label[s.p256CA] || s.p256CA) + "</span></td>" +
-        '<td><span class="pill ' + (s.hybridPQ ? "pass" : s.hybridPQ === false ? "warn" : "") + '">' + pq(s.hybridPQ) + "</span></td>" +
+        '<td><span class="pill ' + (p256Sev[s.windowsRoot] || "") + '">' + esc(winLabel[s.windowsRoot] || s.windowsRoot || "") + "</span></td>" +
+        '<td><span class="pill ' + (s.hybridPQ && s.defaultPQ !== false ? "pass" : s.hybridPQ ? "warn" : s.hybridPQ === false ? "warn" : "") + '">' + pqText(s) + "</span></td>" +
         '<td class="mono">' + esc(s.leafKey) + "</td><td>" + esc(s.issuerOrg || s.issuer) + "</td></tr>";
     }).join("");
     out.innerHTML = printHead() + '<div class="verdict ' + (counts.affected ? "fail" : "pass") + '"><div><h2>' +
-      (counts.affected ? (counts.affected === 1 ? "1 domain needs action." : counts.affected + " domains need action.") : "No P-256 CA chains.") + "</h2><p>" + esc(line) + "</p>" +
+      (counts.affected ? (counts.affected === 1 ? "1 domain needs action." : counts.affected + " domains need action.") : "No P-256 CA chains or roots.") + "</h2><p>" + esc(line) + "</p>" +
       '<div class="actions"><button class="linkbtn" type="button" data-act="csv">Download CSV</button>' + exportButtons("bulk") + "</div></div></div>" +
-      '<div class="table-wrap"><table><thead><tr><th>Domain</th><th>Verdict</th><th>P-256 CA</th><th>Post-quantum</th><th>Your key</th><th>Issuer</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table><thead><tr><th>Domain</th><th>Verdict</th><th>P-256 CA</th><th>Windows root</th><th>Post-quantum</th><th>Your key</th><th>Issuer</th></tr></thead><tbody>' +
       body + "</tbody></table></div>";
     rows.forEach(function (s) {
       if (s.verdict !== "error") {
@@ -560,10 +608,10 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
   function csvText() {
-    var head = ["host", "verdict", "p256_ca", "p256_cas", "hybrid_pq", "leaf_key", "issuer", "issuer_org", "cdn", "tls", "error"];
+    var head = ["host", "verdict", "p256_ca", "p256_cas", "windows_root", "hybrid_pq", "default_group", "leaf_key", "issuer", "issuer_org", "cdn", "tls", "error"];
     var q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     return [head.join(",")].concat(lastBulk.map(function (s) {
-      return [s.host, s.verdict, s.p256CA, (s.p256CAs || []).join("; "), pq(s.hybridPQ), s.leafKey, s.issuer, s.issuerOrg, s.cdn, s.tls, s.error].map(q).join(",");
+      return [s.host, s.verdict, s.p256CA, (s.p256CAs || []).join("; "), s.windowsRoot, pq(s.hybridPQ), s.defaultGroup, s.leafKey, s.issuer, s.issuerOrg, s.cdn, s.tls, s.error].map(q).join(",");
     })).join("\n") + "\n";
   }
 
@@ -577,6 +625,12 @@
     L.push("# PostCurve report: " + r.host, "");
     L.push("Checked " + new Date(r.checkedAt || Date.now()).toUTCString() + ". Live result: " + SITE + "/?host=" + encodeURIComponent(r.host), "");
     L.push("**Verdict: " + (headline[r.verdict] || r.verdict).replace(/\.$/, "") + ".** " + (r.summary || ""), "");
+    if (r.platforms && r.platforms.length) {
+      L.push("## Executive summary", "", "| Platform | Date | Rule | This site |", "|---|---|---|---|");
+      r.platforms.forEach(function (p) { L.push("| " + [p.name, fmtDate(p.date), p.rule, PLATFORM_LABEL[p.status] || p.status].map(mdCell).join(" | ") + " |"); });
+      L.push("", "Post-quantum key exchange: " + (r.hybridPQ ? (r.defaultPQ === false ? "available, but a browser-style handshake gets " + r.defaultGroup : "on (X25519MLKEM768)") : r.hybridPQ === false ? "off" : "unknown") +
+        (r.http3 && r.http3.group ? "; HTTP/3 uses " + r.http3.group : "") + ".", "");
+    }
     if (r.tlsVersion || r.cdn || r.server) L.push("Connection: " + [r.tlsVersion, r.cdn ? "served by " + r.cdn : r.server].filter(Boolean).join(", "), "");
     var path = (r.trustPaths && r.trustPaths[0]) || r.servedChain || [];
     if (path.length) {
@@ -605,11 +659,25 @@
     return L.join("\n");
   }
   function reportBulk() {
-    var L = ["# PostCurve report: " + plural(lastBulk.length, "domain"), "", "Checked " + new Date().toUTCString() + ".", "",
-      "| Domain | Verdict | P-256 CA | Post-quantum | Site key | Issuer |", "|---|---|---|---|---|---|"];
+    var c = { blocked: 0, pqDef: 0, pqAvail: 0, classical: 0, err: 0 };
     lastBulk.forEach(function (s) {
-      if (s.verdict === "error") { L.push("| " + mdCell(s.host) + " | error | | | | " + mdCell(s.error) + " |"); return; }
-      L.push("| " + [s.host, s.verdict, p256Label[s.p256CA] || s.p256CA, pq(s.hybridPQ), s.leafKey, s.issuerOrg || s.issuer].map(mdCell).join(" | ") + " |");
+      if (s.verdict === "error") { c.err++; return; }
+      if (s.p256CA === "affected" || s.windowsRoot === "affected") c.blocked++;
+      if (s.hybridPQ === true && s.defaultPQ !== false) c.pqDef++;
+      else if (s.hybridPQ === true) c.pqAvail++;
+      else c.classical++;
+    });
+    var ok = lastBulk.length - c.err;
+    var L = ["# PostCurve report: " + plural(lastBulk.length, "domain"), "", "Checked " + new Date().toUTCString() + ".", "",
+      "## Executive summary", "",
+      "- **" + c.blocked + " of " + ok + "** will be distrusted by Windows (23 February 2027) or Chrome and Edge (15 March 2027).",
+      "- **" + (ok ? Math.round(100 * c.pqDef / ok) : 0) + "%** (" + c.pqDef + " of " + ok + ") use post-quantum key exchange by default; " + c.pqAvail + " accept it but don't choose it; " + c.classical + " are classical only." +
+      (c.err ? " " + c.err + " couldn't be checked." : ""), "",
+      "## Sites", "",
+      "| Domain | Verdict | P-256 CA | Windows root | Post-quantum | Site key | Issuer |", "|---|---|---|---|---|---|---|"];
+    lastBulk.forEach(function (s) {
+      if (s.verdict === "error") { L.push("| " + mdCell(s.host) + " | error | | | | | " + mdCell(s.error) + " |"); return; }
+      L.push("| " + [s.host, s.verdict, p256Label[s.p256CA] || s.p256CA, winLabel[s.windowsRoot] || s.windowsRoot, pqText(s), s.leafKey, s.issuerOrg || s.issuer].map(mdCell).join(" | ") + " |");
     });
     L.push("", "---", "Generated by PostCurve (" + SITE + "), a free and open-source certificate and post-quantum readiness checker.", "");
     return L.join("\n");
@@ -632,17 +700,67 @@
         var items = d.names.map(function (n, i) {
           return '<li><label><input type="checkbox" value="' + esc(n) + '"' + (i < 25 ? " checked" : "") + ">" + esc(n) + "</label></li>";
         }).join("");
+        var iss = (d.issuers || []).slice(0, 8);
+        var issHTML = iss.length ? '<div class="block"><div class="block-head"><h3>Who issues your certificates</h3><p>Current certificates in the public logs</p></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>Issuing CA</th><th>Certificates</th><th>CA key</th></tr></thead><tbody>' +
+          iss.map(function (is) {
+            return "<tr><td>" + esc(is.name) + "</td><td>" + is.certificates + '</td><td><span class="pill ' + (is.isP256 ? "fail" : is.keyType ? "pass" : "") + '">' +
+              esc(is.keyType || "not looked up") + (is.isP256 ? ": distrusted from 15 March 2027" : "") + "</span></td></tr>";
+          }).join("") + "</tbody></table></div></div>" : "";
         out.innerHTML = '<div class="verdict"><div><h2>' + plural(d.total, "hostname") + " found.</h2>" +
           "<p>Every name under " + esc(d.domain) + " that has appeared on a publicly logged certificate" + (d.truncated ? " (first " + d.names.length + " shown)" : "") +
           ". Pick up to 25 to check now, or pipe the full list into the command-line tool.</p>" +
           '<div class="row"><button class="btn" type="button" data-act="check-selected">Check selected</button><button class="linkbtn" type="button" data-act="select-none">Clear selection</button></div></div></div>' +
-          '<ul class="names">' + items + "</ul>";
+          '<ul class="names">' + items + "</ul>" + issHTML;
         scrollToResult();
       })
       .catch(function (e) { setError(e.message); })
       .then(function () { busy(btn, false, "Find"); });
   }
   $("panel-find").addEventListener("submit", function (e) { e.preventDefault(); runFind($("find-domain").value.trim()); });
+
+  /* ---------- Paste a chain ---------- */
+  function runChain(pemText) {
+    setError("");
+    if (pemText.indexOf("BEGIN CERTIFICATE") < 0) { setError("Paste one or more certificates in PEM format (-----BEGIN CERTIFICATE-----)."); return; }
+    var btn = $("go-chain");
+    busy(btn, true, "Checking");
+    out.innerHTML = "";
+    api("/api/chain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pem: pemText }) })
+      .then(function (r) { renderOne(r, null, { chain: true }); setParam(); scrollToResult(); })
+      .catch(function (e) { setError(e.message); })
+      .then(function () { busy(btn, false, "Check chain"); });
+  }
+  $("panel-chain").addEventListener("submit", function (e) { e.preventDefault(); runChain($("chain-pem").value); });
+
+  /* ---------- Published keys ---------- */
+  var KEY_PLACEHOLDER = { github: "octocat", gitlab: "username", email: "name@example.com" };
+  $("keys-kind").addEventListener("change", function () { $("keys-who").placeholder = KEY_PLACEHOLDER[this.value]; });
+  function renderKeys(rep) {
+    var v = rep.verdict || "info";
+    var rows = (rep.keys || []).map(function (k) {
+      var sev = k.pq ? "pass" : k.isP256 ? "warn" : "";
+      return "<tr><td>" + esc(k.source) + "</td><td>" + esc(k.kind) + '</td><td><span class="pill ' + sev + '">' + esc(k.algorithm) +
+        (k.bits && k.algorithm.indexOf(String(k.bits)) < 0 ? " " + k.bits + "-bit" : "") + '</span></td><td class="mono">' + esc(k.id || "") + "</td></tr>";
+    }).join("");
+    out.innerHTML = '<div class="verdict ' + esc(v === "info" ? "" : v) + '"><div><h2>' + esc(headline[v] || "Checked.") + "</h2>" +
+      '<p class="host">' + esc(rep.subject) + "</p><p>" + esc(rep.summary) + "</p></div></div>" +
+      (rows ? '<div class="block"><div class="block-head"><h3>Published keys</h3><p>' + plural(rep.keys.length, "key") + '</p></div><div class="table-wrap"><table><thead><tr><th>Where</th><th>Kind</th><th>Algorithm</th><th>Name</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>" : "") +
+      findingsHTML(rep.findings, "What we found") +
+      ((rep.notes || []).length ? '<p class="hint">' + esc(rep.notes.join(" ")) + "</p>" : "");
+  }
+  function runKeys(kind, who) {
+    setError("");
+    if (!who) { setError(kind === "email" ? "Enter an email address." : "Enter a username."); return; }
+    var btn = $("go-keys");
+    busy(btn, true, "Looking up keys");
+    out.innerHTML = "";
+    api("/api/keys?" + kind + "=" + encodeURIComponent(who))
+      .then(function (rep) { renderKeys(rep); setParam(); scrollToResult(); })
+      .catch(function (e) { setError(e.message); })
+      .then(function () { busy(btn, false, "Check keys"); });
+  }
+  $("panel-keys").addEventListener("submit", function (e) { e.preventDefault(); runKeys($("keys-kind").value, $("keys-who").value.trim()); });
 
   /* ---------- Result actions ---------- */
   function copyText(text, btn, okLabel) {
@@ -659,12 +777,10 @@
       b.tabIndex = on ? 0 : -1;
     });
     if (focus) btn.focus();
-    var panel = $("fix-panel");
-    var f = {};
-    (lastOne.findings || []).forEach(function (x) { f[x.id] = x.severity; });
-    var bad = function (s) { return s === "fail" || s === "warn"; };
-    panel.innerHTML = fixPanel(btn.getAttribute("data-fix"), lastOne.host, { ca: bad(f.p256ca), key: bad(f.leafkey), pq: bad(f.pqkex) });
-    panel.setAttribute("aria-labelledby", btn.id);
+    var need = needsFor(lastOne);
+    if (lastKind === "chain") need.pq = false;
+    $("fix-panel").setAttribute("aria-labelledby", btn.id);
+    loadFixPanel(btn.getAttribute("data-fix"), lastOne.host, need);
     $("fix-for").innerHTML = fixFor(lastOne.host, btn.getAttribute("data-fix"));
   }
   out.addEventListener("keydown", function (e) {
@@ -689,7 +805,7 @@
       copyText(t.getAttribute("data-kind") === "bulk" ? reportBulk() : reportOne(), t, "Report copied");
     } else if (act === "download-report") {
       var bulk = t.getAttribute("data-kind") === "bulk";
-      download(bulk ? "postcurve-report.md" : "postcurve-" + lastOne.host + ".md", bulk ? reportBulk() : reportOne(), "text/markdown");
+      download(bulk ? "postcurve-report.md" : "postcurve-" + (lastOne.host || "chain") + ".md", bulk ? reportBulk() : reportOne(), "text/markdown");
     } else if (act === "print") {
       out.querySelectorAll(".ledger details").forEach(function (d) { d.open = true; });
       window.print();

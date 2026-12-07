@@ -18,6 +18,14 @@ import (
 
 // fakeDNS answers DNSKEY and DS queries for one zone with the given algorithms.
 func fakeDNS(t *testing.T, zone string, alg byte) string {
+	return fakeDNSRecords(t, map[string]map[uint16][][]byte{zone: {
+		typeDNSKEY: {{1, 1, 3, alg, 0xAA, 0xBB}},
+		typeDS:     {{0x12, 0x34, alg, 2, 0xCC}},
+	}})
+}
+
+// fakeDNSRecords answers from a name -> type -> rdata table.
+func fakeDNSRecords(t *testing.T, recs map[string]map[uint16][][]byte) string {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -31,22 +39,15 @@ func fakeDNS(t *testing.T, zone string, alg byte) string {
 				return
 			}
 			q := buf[:n]
-			// question ends after the name + 4 bytes
 			end, _ := skipName(q, 12)
 			qtype := binary.BigEndian.Uint16(q[end:])
 			name := readName(q[12:end])
 			resp := append([]byte{}, q[:end+4]...)
 			binary.BigEndian.PutUint16(resp[2:], 0x8180)
 			binary.BigEndian.PutUint16(resp[10:], 0) // drop OPT
-			var rdata []byte
-			if name == zone && qtype == typeDNSKEY {
-				rdata = []byte{1, 1, 3, alg, 0xAA, 0xBB}
-			}
-			if name == zone && qtype == typeDS {
-				rdata = []byte{0x12, 0x34, alg, 2, 0xCC}
-			}
-			if rdata != nil {
-				binary.BigEndian.PutUint16(resp[6:], 1)
+			rd := recs[name][qtype]
+			binary.BigEndian.PutUint16(resp[6:], uint16(len(rd)))
+			for _, rdata := range rd {
 				resp = append(resp, 0xC0, 12)
 				resp = binary.BigEndian.AppendUint16(resp, qtype)
 				resp = binary.BigEndian.AppendUint16(resp, 1)
@@ -130,6 +131,10 @@ func fakeSMTP(t *testing.T, cert tls.Certificate) string {
 }
 
 func fakeSSH(t *testing.T, kex, hostkeys string) string {
+	return fakeSSHFull(t, "SSH-2.0-OpenSSH_10.0", kex, hostkeys, "aes128-ctr", "hmac-sha2-256")
+}
+
+func fakeSSHFull(t *testing.T, banner, kex, hostkeys, ciphers, macs string) string {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -141,10 +146,10 @@ func fakeSSH(t *testing.T, kex, hostkeys string) string {
 			if err != nil {
 				return
 			}
-			c.Write([]byte("SSH-2.0-OpenSSH_10.0\r\n"))
+			c.Write([]byte(banner + "\r\n"))
 			payload := []byte{20}
 			payload = append(payload, make([]byte, 16)...)
-			for _, l := range []string{kex, hostkeys, "aes128-ctr", "aes128-ctr", "hmac-sha2-256", "hmac-sha2-256", "none", "none", "", ""} {
+			for _, l := range []string{kex, hostkeys, ciphers, ciphers, macs, macs, "none", "none", "", ""} {
 				payload = binary.BigEndian.AppendUint32(payload, uint32(len(l)))
 				payload = append(payload, l...)
 			}

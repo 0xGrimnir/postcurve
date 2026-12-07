@@ -51,12 +51,16 @@
 <main>
 
 <div class="wrap">
-  <section class="page-top"><h1>Privacy</h1><p class="lede">Last updated 6 December 2026.</p></section>
+  <section class="page-top"><h1>Privacy</h1><p class="lede">Last updated 7 December 2026.</p></section>
   <section class="prose">
     <h2>When you check a domain</h2>
-    <p>We receive the domain names you enter and connect to them much as a browser or mail server would. For the wider domain check we also query public DNS, the domain's mail servers on port 25 and its OpenID Connect discovery document. Results are kept in memory for a few minutes, and we log each domain and its verdict to run the service. We use your IP address only to rate-limit requests and don't store it.</p>
+    <p>We receive the domain names you enter and connect to them much as a browser or mail server would. For the wider domain check we also query public DNS (including DNSSEC, CAA and DKIM records), the domain's mail servers on port 25, its OpenID Connect discovery document, its SSH server on port 22, common TLS ports (465, 587, 636, 993, 995 and 8443), HTTP/3 on UDP port 443, and IKEv2 on UDP port 500 at common VPN hostnames. These are the same first messages any client sends; we never log in. Results are kept in memory for a few minutes, and we log each domain and its verdict to run the service. We use your IP address only to rate-limit requests and don't store it.</p>
     <h2>Finding subdomains</h2>
-    <p>Searches go to crt.sh, a public Certificate Transparency search service, which receives the domain you searched for.</p>
+    <p>Searches go to crt.sh, a public Certificate Transparency search service, which receives the domain you searched for. To show which CAs issued those certificates, we also download a CA certificate from the address each certificate names.</p>
+    <h2>Pasted chains and key lookups</h2>
+    <p>A certificate chain you paste is read in memory to produce the result and isn't stored. When you check keys, we fetch the public keys GitHub or GitLab publish for that username, or look up the PGP key for an email address in the domain's Web Key Directory and on keys.openpgp.org. Those services see the request come from our server.</p>
+    <h2>Signed results and CBOMs</h2>
+    <p>When you download a signed result or a CBOM, we generate it from the result we already have (or a fresh check). Signing uses a key that stays on our server; the matching public key is published so anyone can verify a result.</p>
     <h2>When you ask us to watch your domains</h2>
     <p>We store your email address and the answers you give, including any domains you list, to gauge interest in monitoring and contact you if we build it. We don't sell or share them. Ask us to delete them at any time.</p>
     <h2>Cookies and tracking</h2>

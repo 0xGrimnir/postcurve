@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 )
@@ -26,6 +27,23 @@ type DNSSECDetails struct {
 	KeyAlgs    []string `json:"keyAlgorithms,omitempty"`
 	DSAlgs     []string `json:"dsAlgorithms,omitempty"`
 	HasP256Key bool     `json:"hasP256Key"`
+	Keys       []string `json:"keys,omitempty"` // e.g. "KSK RSA/SHA-256 2048-bit"
+}
+
+// dnskeyRSABits reads the modulus size from an RSA DNSKEY (RFC 3110).
+func dnskeyRSABits(pub []byte) int {
+	if len(pub) < 3 {
+		return 0
+	}
+	el, off := int(pub[0]), 1
+	if el == 0 {
+		el, off = int(pub[1])<<8|int(pub[2]), 3
+	}
+	mod := pub[off+el:]
+	if off+el > len(pub) || len(mod) == 0 {
+		return 0
+	}
+	return new(big.Int).SetBytes(mod).BitLen()
 }
 
 // CheckDNSSEC reads the zone's DNSKEY and DS records.
@@ -44,11 +62,28 @@ func (ck *Checker) CheckDNSSEC(ctx context.Context, zone string) Section {
 		return s
 	}
 	algs := map[byte]bool{}
+	var shortRSA []string
 	for _, k := range keys {
 		if len(k.Data) >= 4 {
-			algs[k.Data[3]] = true
+			a := k.Data[3]
+			algs[a] = true
+			role := "ZSK"
+			if k.Data[1]&1 == 1 {
+				role = "KSK"
+			}
+			desc := role + " " + strings.SplitN(algName(a), " (", 2)[0]
+			if a == 5 || a == 7 || a == 8 || a == 10 {
+				if bits := dnskeyRSABits(k.Data[4:]); bits > 0 {
+					desc += fmt.Sprintf(" %d-bit", bits)
+					if bits < 2048 {
+						shortRSA = append(shortRSA, fmt.Sprintf("%s %d-bit", role, bits))
+					}
+				}
+			}
+			d.Keys = append(d.Keys, desc)
 		}
 	}
+	sort.Strings(d.Keys)
 	ds, _, _ := queryDNS(ctx, ck.DNS, zone, typeDS)
 	dsAlgs := map[byte]bool{}
 	for _, r := range ds {
@@ -84,6 +119,12 @@ func (ck *Checker) CheckDNSSEC(ctx context.Context, zone string) Section {
 			Title:  "Signed with RSA/SHA-1",
 			Detail: "SHA-1 DNSSEC algorithms are deprecated and some validators already reject them.",
 			Fix:    []string{"Ask your DNS provider for an algorithm rollover to ECDSA P-384 (14), RSA/SHA-256 (8) or Ed25519 (15)."}})
+	}
+	if len(shortRSA) > 0 {
+		s.Findings = append(s.Findings, Finding{ID: "dnssec-rsa1024", Severity: "warn",
+			Title:  "RSA keys shorter than 2048 bits: " + strings.Join(shortRSA, ", "),
+			Detail: "1024-bit RSA zone-signing keys were common for years but are now below every current recommendation.",
+			Fix:    []string{"Ask your DNS provider to roll the zone-signing key to 2048-bit RSA, or to an algorithm rollover to ECDSA P-384 (14) or Ed25519 (15)."}})
 	}
 	if algs[13] {
 		d.HasP256Key = true

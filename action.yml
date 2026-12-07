@@ -1,5 +1,5 @@
 name: PostCurve check
-description: Fail a build when your domains chain to a P-256 CA, or report certificate and post-quantum readiness.
+description: Fail a build when your domains chain to a P-256 CA or root (Windows, Chrome and Edge, 2027), or report certificate and post-quantum readiness.
 author: Tyler L. Jones
 branding:
   icon: shield
@@ -12,7 +12,7 @@ inputs:
     description: "Fail the job if any domain is: p256ca (chains to a P-256 CA), fail, warn, or none."
     default: p256ca
   domain-checks:
-    description: Also check DNSSEC, mail servers and login signing keys (true/false).
+    description: Also check DNSSEC, CAA, mail servers, DKIM and login signing keys (true/false).
     default: "false"
 runs:
   using: composite

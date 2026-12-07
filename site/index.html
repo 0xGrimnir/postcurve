@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Tyler L. Jones">
 <title>PostCurve: Will Chrome still trust your site on 15 March 2027?</title>
-<meta name="description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<meta name="description" content="Free, open-source check for the 2027 ECDSA P-256 cutoffs in Windows (23 February), Chrome and Edge (15 March), and for post-quantum key exchange, plus P-256 in DNSSEC, mail, VPN, SSH and signing keys.">
 <link rel="canonical" href="https://postcurve.dev/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta property="og:site_name" content="PostCurve">
 <meta property="og:type" content="website">
 <meta property="og:title" content="PostCurve: Will Chrome still trust your site on 15 March 2027?">
-<meta property="og:description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<meta property="og:description" content="Free, open-source check for the 2027 ECDSA P-256 cutoffs in Windows (23 February), Chrome and Edge (15 March), and for post-quantum key exchange, plus P-256 in DNSSEC, mail, VPN, SSH and signing keys.">
 <meta property="og:url" content="https://postcurve.dev/">
 <meta property="og:image" content="https://postcurve.dev/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="PostCurve: Will Chrome still trust your site on 15 March 2027?">
-<meta name="twitter:description" content="Free, open-source check for Chrome&#x27;s 15 March 2027 ECDSA P-256 CA cutoff and post-quantum key exchange, plus P-256 in DNSSEC, mail and login signing keys. Single, bulk and subdomain checks.">
+<meta name="twitter:description" content="Free, open-source check for the 2027 ECDSA P-256 cutoffs in Windows (23 February), Chrome and Edge (15 March), and for post-quantum key exchange, plus P-256 in DNSSEC, mail, VPN, SSH and signing keys.">
 <meta name="twitter:image" content="https://postcurve.dev/og.png">
 <meta name="theme-color" content="#141413">
 <meta name="color-scheme" content="dark">
@@ -39,7 +39,7 @@
    "@id": "https://postcurve.dev/#website",
    "url": "https://postcurve.dev/",
    "name": "PostCurve",
-   "description": "Free, open-source checker for Chrome's 15 March 2027 P-256 CA cutoff and post-quantum readiness.",
+   "description": "Free, open-source checker for the 2027 P-256 CA cutoffs in Windows, Chrome and Edge, and for post-quantum readiness.",
    "inLanguage": "en",
    "publisher": {
     "@id": "https://postcurve.dev/#author"
@@ -65,15 +65,20 @@
    "url": "https://postcurve.dev/",
    "applicationCategory": "SecurityApplication",
    "operatingSystem": "Web, Windows, macOS, Linux",
-   "description": "Finds ECDSA P-256 and missing post-quantum protection across a domain's public cryptography: certificate chains, hybrid ML-KEM key exchange, DNSSEC, mail servers, login signing keys and SSH.",
+   "description": "Finds ECDSA P-256 and missing post-quantum protection across a domain's public cryptography: certificate chains, hybrid ML-KEM key exchange over TLS and HTTP/3, DNSSEC, CAA, mail and DKIM, login signing keys, SSH, VPN gateways, published SSH and PGP keys, and local code.",
    "featureList": [
-    "Chrome P-256 CA cutoff check across the full trust path",
-    "Hybrid X25519MLKEM768 key exchange test",
+    "Windows (23 February 2027), Chrome and Edge (15 March 2027) P-256 cutoff checks across the full trust path",
+    "Hybrid X25519MLKEM768 key exchange test, default group, HelloRetryRequest and HTTP/3",
+    "TLS versions and key-exchange groups accepted",
     "DNSSEC algorithm check (ECDSA P-256, algorithm 13)",
-    "Mail server STARTTLS and certificate chain check",
+    "Mail server STARTTLS, DKIM key strength and CAA checks",
     "OpenID Connect signing key (ES256) check",
-    "Bulk checks and subdomain discovery from Certificate Transparency logs",
-    "Command-line tool, GitHub Action, README badge and API"
+    "SSH, other TLS ports and IKEv2 VPN (ML-KEM) checks",
+    "GitHub, GitLab and email (PGP) key checks",
+    "Pasted certificate chain check",
+    "Bulk checks, subdomain discovery and issuing-CA key types from Certificate Transparency logs",
+    "Per-server fix steps, client reports, signed results and CycloneDX 1.6 CBOM",
+    "Command-line tool with local code and key scanning, MCP server, GitHub Action, README badge and API"
    ],
    "offers": {
     "@type": "Offer",
@@ -113,6 +118,14 @@
      "acceptedAnswer": {
       "@type": "Answer",
       "text": "As of 15 March 2027, Chrome intends to stop trusting certification authority (CA) keys that use ECDSA P-256. Websites whose certificates chain to a P-256 CA will need a new certificate, issued by a CA that does not use a P-256 key, to stay trusted by default in Chrome."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does this affect Edge and Windows too?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Microsoft Edge, and apps built on WebView2, stop trusting P-256 CA keys on 15 March 2027, the same date as Chrome. Windows removes ECDSA P-256 root certificates from its trusted list earlier, on 23 February 2027, which affects apps that rely on Windows' own certificate checks."
      }
     },
     {
@@ -177,13 +190,15 @@
       <div class="wrap">
         <p class="ides reveal d1">Beware the Ides of March<span id="days-left"></span></p>
         <h1 id="hero-title" class="reveal d1">Will Chrome still trust your site?</h1>
-        <p class="lede reveal d2">From <strong>15 March 2027</strong>, Chrome warns on every site whose certificate chains to a CA with an ECDSA P-256 key. PostCurve checks the whole chain, your post-quantum key exchange, and everywhere else P-256 hides in your domain.</p>
+        <p class="lede reveal d2">Windows stops trusting ECDSA P-256 root certificates on <strong>23 February 2027</strong>. From <strong>15 March</strong>, Chrome and Edge warn on every site whose certificate chains to a CA with a P-256 key. PostCurve checks the whole chain, your post-quantum key exchange, and everywhere else P-256 hides in your domain.</p>
 
         <div class="reveal d3">
           <div class="modes" role="tablist" aria-label="Check type">
             <button role="tab" id="tab-one" aria-controls="panel-one" aria-selected="true">One domain</button>
             <button role="tab" id="tab-bulk" aria-controls="panel-bulk" aria-selected="false" tabindex="-1">Bulk</button>
             <button role="tab" id="tab-find" aria-controls="panel-find" aria-selected="false" tabindex="-1">Find subdomains</button>
+            <button role="tab" id="tab-chain" aria-controls="panel-chain" aria-selected="false" tabindex="-1">Paste a chain</button>
+            <button role="tab" id="tab-keys" aria-controls="panel-keys" aria-selected="false" tabindex="-1">Keys</button>
           </div>
 
           <form class="panel" id="panel-one" role="tabpanel" aria-labelledby="tab-one" novalidate>
@@ -211,7 +226,31 @@
               <input id="find-domain" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="example.com">
               <button class="btn" type="submit" id="go-find">Find</button>
             </div>
-            <p class="hint">Searches public Certificate Transparency logs for every hostname that has had a certificate.</p>
+            <p class="hint">Searches public Certificate Transparency logs for every hostname that has had a certificate, and which CAs issued them.</p>
+          </form>
+
+          <form class="panel" id="panel-chain" role="tabpanel" aria-labelledby="tab-chain" hidden novalidate>
+            <label class="sr" for="chain-pem">Certificate chain in PEM format</label>
+            <textarea id="chain-pem" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----"></textarea>
+            <div class="row">
+              <button class="btn" type="submit" id="go-chain">Check chain</button>
+              <span class="hint" style="margin:0">For servers we can't reach: internal sites, mail, VPNs. Certificates are public data; we don't keep them.</span>
+            </div>
+          </form>
+
+          <form class="panel" id="panel-keys" role="tabpanel" aria-labelledby="tab-keys" hidden novalidate>
+            <div class="field">
+              <label class="sr" for="keys-kind">Where to look</label>
+              <select id="keys-kind">
+                <option value="github">GitHub user</option>
+                <option value="gitlab">GitLab user</option>
+                <option value="email">Email (PGP)</option>
+              </select>
+              <label class="sr" for="keys-who">Username or email address</label>
+              <input id="keys-who" type="text" autocapitalize="off" spellcheck="false" placeholder="octocat">
+              <button class="btn" type="submit" id="go-keys">Check keys</button>
+            </div>
+            <p class="hint">The SSH and PGP keys an account publishes, or the PGP key for an email address.</p>
           </form>
           <p class="form-error" id="form-error" role="alert" hidden></p>
         </div>
@@ -225,20 +264,21 @@
     <div class="wrap">
       <h2 id="glance-title">At a glance</h2>
       <dl class="surface-list">
-        <div><dt>What changes</dt><dd>From 15 March 2027, Chrome intends to stop trusting certificate authority keys that use ECDSA P-256. Sites whose certificates chain to such a CA get a full-page warning.</dd></div>
-        <div><dt>Who is affected</dt><dd>Any site whose chain includes a CA certificate with a P-256 key, whatever key the site itself uses. Your own key doesn't decide it; your CA's does.</dd></div>
+        <div><dt>What changes</dt><dd>On 23 February 2027 Windows removes trust in ECDSA P-256 root certificates. From 15 March 2027, Chrome and Microsoft Edge (and apps built on WebView2) stop trusting any certificate authority key that uses P-256. Sites whose certificates chain to such a CA get a full-page warning.</dd></div>
+        <div><dt>Who is affected</dt><dd>Any site whose chain includes a CA certificate with a P-256 key, whatever key the site itself uses, and, three weeks earlier on Windows, any chain that ends at a P-256 root. Your own key doesn't decide it; your CA's does.</dd></div>
         <div><dt>The fix</dt><dd>A new certificate from a CA whose key is not P-256 (Google suggests a CNSA 1.0-compliant CA, such as P-384 or RSA-3072), installed with its full chain.</dd></div>
         <div><dt>Also recommended</dt><dd>Move your own server key off P-256 and accept hybrid post-quantum key exchange (X25519MLKEM768).</dd></div>
       </dl>
-      <p class="hint" style="margin-top:20px">Source: <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">Chrome Security Team, 3 December 2026</a>. Full explanation in the <a href="/chrome-p256-ca-distrust/">guide</a>.</p>
+      <p class="hint" style="margin-top:20px">Sources: <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">Chrome Security Team, 3 December 2026</a>; <a href="https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/" rel="noopener">Microsoft Edge, 4 December 2026</a>; <a href="https://github.com/TrustedRootProgram/Program-Requirements/blob/main/Announcements.md" rel="noopener">Microsoft Trusted Root Program, 4 December 2026</a>. Full explanation in the <a href="/chrome-p256-ca-distrust/">guide</a>.</p>
     </div>
   </section>
 
   <section class="section" id="whats-changing">
     <div class="wrap">
       <h2>The CA's key, not yours.</h2>
-      <p class="lede">On 3 December 2026 Google <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">announced</a> that Chrome will stop trusting certificate authority keys that use ECDSA P-256 from 15 March 2027, following U.S. government statements that new cryptographic discoveries affect some cryptography in use today. You can do everything right on your own server and still be caught by the intermediate your provider uses.</p>
+      <p class="lede">On 3 December 2026 Google <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">announced</a> that Chrome will stop trusting certificate authority keys that use ECDSA P-256 from 15 March 2027, following U.S. government statements that new cryptographic discoveries affect some cryptography in use today. A day later Microsoft set the same date for Edge, and 23 February 2027 for removing P-256 roots from Windows. You can do everything right on your own server and still be caught by the intermediate or root your provider uses.</p>
       <div class="split">
+        <div><h3>Fix before 23 February</h3><p>A P-256 root at the top of your chain. Windows stops trusting it first.</p></div>
         <div><h3>Fix before 15 March</h3><p>Any CA in your chain with a P-256 key. Move to a certificate from a CA that uses P-384 or RSA-3072+.</p></div>
         <div><h3>Worth fixing now</h3><p>A P-256 key on your own certificate, and no hybrid post-quantum key exchange (X25519MLKEM768).</p></div>
       </div>
@@ -248,14 +288,16 @@
   <section class="section" id="beyond">
     <div class="wrap">
       <h2>P-256 is in more places than your certificate.</h2>
-      <p class="lede">Chrome's cutoff only touches HTTPS. The same curve signs a large share of DNSSEC zones and login tokens, and secures mail in transit. PostCurve checks those too, so you can plan before they become the next deadline.</p>
+      <p class="lede">The 2027 cutoffs are about certificates. The same curve signs a large share of DNSSEC zones and login tokens, and secures mail, VPNs and SSH. PostCurve checks those too, so you can plan before they become the next deadline.</p>
       <dl class="surface-list">
         <div><dt>Certificate chain</dt><dd>Every CA between your site and the root, including roots your server never sends.</dd></div>
-        <div><dt>Key exchange</dt><dd>Whether your server accepts hybrid X25519MLKEM768, which current browsers already offer.</dd></div>
+        <div><dt>Key exchange</dt><dd>Whether your server accepts hybrid X25519MLKEM768, whether it actually picks it when a browser offers it, every group it accepts, and HTTP/3 over QUIC.</dd></div>
         <div><dt>DNSSEC</dt><dd>Zones signed with algorithm 13 (ECDSA P-256), and deprecated SHA-1 algorithms.</dd></div>
-        <div><dt>Mail servers</dt><dd>STARTTLS on your MX hosts, their certificate chains, and post-quantum support.</dd></div>
+        <div><dt>Mail</dt><dd>STARTTLS on your MX hosts, their certificate chains and post-quantum support, plus the strength of your DKIM signing keys.</dd></div>
         <div><dt>Login signing keys</dt><dd>OpenID Connect keys published as ES256 — the same curve, signing your users' sessions.</dd></div>
-        <div><dt>SSH</dt><dd>Post-quantum key exchange and P-256 host keys, from the command-line tool.</dd></div>
+        <div><dt>SSH and VPN</dt><dd>Post-quantum key exchange, P-256 and deprecated algorithms on SSH, and ML-KEM on IKEv2 VPN gateways.</dd></div>
+        <div><dt>Other TLS ports</dt><dd>IMAPS, POP3S, SMTPS, submission, LDAPS and 8443: chains, Windows roots and post-quantum key exchange.</dd></div>
+        <div><dt>Keys and code</dt><dd>SSH and PGP keys on GitHub, GitLab and email, and, with the command-line tool, P-256 in your source, configs, keys and binaries.</dd></div>
       </dl>
     </div>
   </section>
@@ -266,6 +308,7 @@
       <details><summary>Is this the end of HTTPS?</summary><p>No. U.S. agencies say the discoveries don't present an immediate, widespread threat. Chrome's change is a planned cutoff with a date, and fixing it is usually a certificate swap.</p></details>
       <details><summary>My site is behind Cloudflare, a CDN or a host. Who fixes it?</summary><p>Whoever terminates HTTPS for your visitors — usually the CDN or host. Results name the one we detect and where to look.</p></details>
       <details><summary>Do passwords, disks or AES-encrypted data need changing?</summary><p>No. This is about the public-key cryptography that sets up connections and proves identity. Symmetric encryption like AES-256 isn't affected.</p></details>
+      <details><summary>Does this affect Edge and Windows too?</summary><p>Yes. Microsoft Edge (and apps built on WebView2) stops trusting P-256 CA keys on the same date as Chrome, 15 March 2027. Windows removes P-256 root certificates from its trusted list earlier, on 23 February 2027, which affects apps that rely on Windows' own certificate checks. PostCurve shows all three for every site.</p></details>
       <details><summary>How accurate is the check?</summary><p>We connect the way a browser does, read the chain your server sends, build trust paths against a public root store and test post-quantum key exchange directly. Browsers can build paths slightly differently, so treat results as strong guidance and recheck after any change.</p></details>
       <details><summary>Can you watch my domains?</summary><p>Not yet. If you'd use it, <a href="/watch.html">tell us what you'd need</a>. Meanwhile the <a href="/tools.html">GitHub Action</a> can recheck your domains on a schedule.</p></details>
       <details><summary>Is PostCurve open source?</summary><p>Yes, under the Apache License 2.0. Read it, run your own copy, or improve it: <a class="repo-link" href="https://github.com/">source code</a>.</p></details>

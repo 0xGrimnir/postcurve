@@ -1,0 +1,11 @@
+{
+  "name": "postcurve",
+  "owner": { "name": "Tyler L. Jones" },
+  "plugins": [
+    {
+      "name": "postcurve",
+      "source": "./",
+      "description": "P-256 distrust and post-quantum readiness checks, with fixes."
+    }
+  ]
+}

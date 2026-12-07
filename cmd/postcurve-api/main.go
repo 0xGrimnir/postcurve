@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"log"
@@ -105,7 +106,8 @@ type server struct {
 	sem     chan struct{}
 	saveMu  sync.Mutex
 
-	limCheck, limDomain, limBulk, limDiscover, limBadge, limForm *limiter
+	limCheck, limDomain, limBulk, limDiscover, limBadge, limForm, limKeys *limiter
+	signer                                                                *check.Signer
 
 	checks    *cache[*check.Result]
 	domains   *cache[*check.DomainReport]
@@ -135,6 +137,12 @@ func main() {
 	if v := os.Getenv("CT_SOURCE"); v != "" {
 		check.CTSource = v
 	}
+	if v := os.Getenv("GITHUB_URL"); v != "" { // GitHub Enterprise
+		check.GitHubBase = strings.TrimSuffix(v, "/")
+	}
+	if v := os.Getenv("GITLAB_URL"); v != "" { // GitLab self-managed
+		check.GitLabBase = strings.TrimSuffix(v, "/")
+	}
 	s := &server{
 		ck:          ck,
 		origins:     map[string]bool{},
@@ -147,6 +155,7 @@ func main() {
 		limDiscover: newLimiter(3, 3),
 		limBadge:    newLimiter(60, 30),
 		limForm:     newLimiter(3, 3),
+		limKeys:     newLimiter(6, 4),
 		checks:      newCache[*check.Result](5 * time.Minute),
 		domains:     newCache[*check.DomainReport](10 * time.Minute),
 		discovers:   newCache[*check.Discovery](time.Hour),
@@ -155,6 +164,11 @@ func main() {
 		s.origins[strings.TrimSpace(o)] = true
 	}
 	_ = os.MkdirAll(s.dataDir, 0o700)
+	if sg, err := check.LoadOrCreateSigner(filepath.Join(s.dataDir, "signing.key"), env("API_ISSUER", "https://api.postcurve.dev")); err == nil {
+		s.signer = sg
+	} else {
+		log.Printf("signing disabled: %v", err)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -163,6 +177,13 @@ func main() {
 	mux.HandleFunc("POST /api/bulk", s.handleBulk)
 	mux.HandleFunc("GET /api/discover", s.handleDiscover)
 	mux.HandleFunc("GET /api/badge", s.handleBadge)
+	mux.HandleFunc("POST /api/chain", s.handleChain)
+	mux.HandleFunc("GET /api/keys", s.handleKeys)
+	mux.HandleFunc("GET /api/fix", s.handleFix)
+	mux.HandleFunc("GET /api/cbom", s.handleCBOM)
+	mux.HandleFunc("GET /api/attest", s.handleAttest)
+	mux.HandleFunc("GET /api/jwks", s.handleJWKS)
+	mux.HandleFunc("GET /.well-known/jwks.json", s.handleJWKS)
 	mux.HandleFunc("POST /api/interest", s.handleInterest)
 	mux.HandleFunc("GET /api/admin/interest", s.handleExport)
 
@@ -333,7 +354,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 75*time.Second)
 	defer cancel()
 	var st *streamer
 	var progress check.Progress
@@ -341,7 +362,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		st = newStreamer(w)
 		progress = st.step
 	}
-	rep := s.ck.CheckDomainProgress(ctx, host, check.DomainOptions{}, progress) // SSH stays CLI-only
+	rep := s.ck.CheckDomainProgress(ctx, host, check.AllDomainChecks, progress)
 	s.domains.put(host, rep)
 	if st != nil {
 		st.send(map[string]any{"event": "result", "result": rep})
@@ -433,6 +454,9 @@ func (s *server) handleDiscover(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
+	ictx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	s.ck.IssuerKeys(ictx, d, 6)
+	cancel()
 	s.discovers.put(host, d)
 	writeJSON(w, 200, d)
 }
@@ -454,6 +478,8 @@ func (s *server) handleBadge(w http.ResponseWriter, r *http.Request) {
 			label = "try later"
 		case res.Verdict == "error":
 			label = "unreachable"
+		case len(res.Platforms) > 0 && res.Platforms[0].Status == "blocked":
+			label, color = "P-256 root", "#c8463c"
 		case res.P256CA == "affected":
 			label, color = "P-256 CA", "#c8463c"
 		case res.P256CA == "at-risk":
@@ -534,4 +560,140 @@ func (s *server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFile(w, r, filepath.Join(s.dataDir, "interest.jsonl"))
+}
+
+func (s *server) handleChain(w http.ResponseWriter, r *http.Request) {
+	if !s.limCheck.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	var in struct {
+		PEM string `json:"pem"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "Send a JSON body like {\"pem\": \"-----BEGIN CERTIFICATE-----...\"} (up to 64 KB)."})
+		return
+	}
+	res, err := s.ck.CheckChain(in.PEM)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *server) handleKeys(w http.ResponseWriter, r *http.Request) {
+	if !s.limKeys.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	q := r.URL.Query()
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	var rep *check.KeysReport
+	var err error
+	switch {
+	case q.Get("github") != "":
+		rep, err = s.ck.CheckAccountKeys(ctx, "github", q.Get("github"))
+	case q.Get("gitlab") != "":
+		rep, err = s.ck.CheckAccountKeys(ctx, "gitlab", q.Get("gitlab"))
+	case q.Get("email") != "":
+		rep, err = s.ck.CheckEmailKeys(ctx, q.Get("email"))
+	default:
+		err = errors.New("add ?github=USER, ?gitlab=USER or ?email=ADDRESS")
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, rep)
+}
+
+func (s *server) handleFix(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	host := ""
+	if h, err := check.NormalizeHost(q.Get("host")); err == nil {
+		host = h
+	}
+	need := check.FixNeeds{CA: q.Get("ca") == "1", Key: q.Get("key") == "1", PQ: q.Get("pq") == "1"}
+	if !need.CA && !need.Key && !need.PQ {
+		need = check.FixNeeds{CA: true, Key: true, PQ: true}
+	}
+	sv := q.Get("server")
+	if sv == "" {
+		writeJSON(w, 200, map[string]any{"servers": check.FixServers})
+		return
+	}
+	steps := check.FixSteps(sv, host, need)
+	if len(steps) == 0 {
+		writeJSON(w, 400, map[string]string{"error": "unknown server"})
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, 200, map[string]any{"server": sv, "host": host, "steps": steps})
+}
+
+// cachedOrCheck returns the cached HTTPS result, running a check if needed.
+func (s *server) cachedOrCheck(w http.ResponseWriter, r *http.Request) (*check.Result, bool) {
+	host, err := check.NormalizeHost(r.URL.Query().Get("host"))
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return nil, false
+	}
+	if c, ok := s.checks.get(host); ok {
+		return c, true
+	}
+	if !s.limCheck.allow(clientIP(r), 1) {
+		tooMany(w)
+		return nil, false
+	}
+	done, ok := s.slot(w)
+	if !ok {
+		return nil, false
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+	defer cancel()
+	return s.httpsCheck(ctx, host, false), true
+}
+
+func (s *server) handleCBOM(w http.ResponseWriter, r *http.Request) {
+	res, ok := s.cachedOrCheck(w, r)
+	if !ok {
+		return
+	}
+	var domains []*check.DomainReport
+	if d, ok := s.domains.get(res.Host); ok {
+		domains = append(domains, d)
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="postcurve-`+res.Host+`.cdx.json"`)
+	writeJSON(w, 200, check.BuildCBOM([]*check.Result{res}, domains, "api"))
+}
+
+func (s *server) handleAttest(w http.ResponseWriter, r *http.Request) {
+	if s.signer == nil {
+		writeJSON(w, 503, map[string]string{"error": "Signing isn't available right now."})
+		return
+	}
+	res, ok := s.cachedOrCheck(w, r)
+	if !ok {
+		return
+	}
+	jws, err := s.signer.Sign(res.Host, "https", res)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "Couldn't sign the result."})
+		return
+	}
+	w.Header().Set("Content-Type", "application/jose")
+	w.Header().Set("Content-Disposition", `attachment; filename="postcurve-`+res.Host+`.jws"`)
+	w.Write([]byte(jws))
+}
+
+func (s *server) handleJWKS(w http.ResponseWriter, r *http.Request) {
+	if s.signer == nil {
+		writeJSON(w, 503, map[string]string{"error": "Signing isn't available right now."})
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, 200, s.signer.JWKS())
 }

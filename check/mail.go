@@ -115,7 +115,7 @@ func (ck *Checker) checkMX(ctx context.Context, mx string, pref uint16) MXResult
 		return r
 	}
 	base := &tls.Config{ServerName: mx, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}
-	st, starttls, err := ck.smtpTLS(ctx, ip, mx, base)
+	st, starttls, err := ck.smtpTLS(ctx, ip, ck.SMTPPort, mx, base)
 	if err != nil && !starttls {
 		if errors.Is(err, errNoStartTLS) {
 			r.Reached = true
@@ -153,7 +153,7 @@ func (ck *Checker) checkMX(ctx context.Context, mx string, pref uint16) MXResult
 
 	pq := &tls.Config{ServerName: mx, InsecureSkipVerify: true, MinVersion: tls.VersionTLS13,
 		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
-	if _, _, err := ck.smtpTLS(ctx, ip, mx, pq); err == nil {
+	if _, _, err := ck.smtpTLS(ctx, ip, ck.SMTPPort, mx, pq); err == nil {
 		t := true
 		r.HybridPQ = &t
 	} else if isHandshakeRefusal(err) {
@@ -167,9 +167,9 @@ var errNoStartTLS = errors.New("server does not offer STARTTLS")
 
 // smtpTLS connects, says EHLO and upgrades with STARTTLS. starttls reports
 // whether the server advertised it.
-func (ck *Checker) smtpTLS(ctx context.Context, ip net.IP, mx string, cfg *tls.Config) (tls.ConnectionState, bool, error) {
+func (ck *Checker) smtpTLS(ctx context.Context, ip net.IP, port, mx string, cfg *tls.Config) (tls.ConnectionState, bool, error) {
 	d := net.Dialer{Timeout: ck.Timeout}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), ck.SMTPPort))
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
 	if err != nil {
 		return tls.ConnectionState{}, false, err
 	}

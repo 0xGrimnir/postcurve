@@ -177,8 +177,8 @@
   <article class="article">
     <header class="page-top">
       <h1>Chrome's P-256 CA distrust: what changes on 15&nbsp;March&nbsp;2027.</h1>
-      <p class="lede">From 15 March 2027, Chrome intends to stop trusting certificate authority keys that use ECDSA P-256. If any CA in your site's certificate chain has a P-256 key, visitors get a full-page warning until you replace the certificate. Here is what changes, who is affected and how to fix it.</p>
-      <p class="byline">By <a href="https://orcid.org/0009-0007-5393-7584" rel="author">Tyler L. Jones</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
+      <p class="lede">From 15 March 2027, Chrome and Microsoft Edge intend to stop trusting certificate authority keys that use ECDSA P-256, and Windows removes P-256 root certificates three weeks earlier, on 23 February. If any CA in your site's certificate chain has a P-256 key, visitors get a full-page warning until you replace the certificate. Here is what changes, who is affected and how to fix it.</p>
+      <p class="byline">By <a href="https://orcid.org/0009-0007-5393-7584" rel="author">Tyler L. Jones</a> · Updated <time datetime="2026-12-07">7 December 2026</time></p>
     </header>
 
     <section class="prose col">
@@ -186,20 +186,29 @@
       <p>Chrome's Security Team announced on 3 December 2026: <q>As of March 15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys using ECDSA P-256 (secp256r1).</q> It adds that <q>websites whose certificates chain to a P-256 CA will need a new certificate to stay trusted by default in Chrome</q>, and that the new certificate <q>must be issued by a CA that does not use an ECDSA P-256 key, ideally one that is CNSA 1.0 compliant.</q></p>
       <p>The change follows a joint statement on 2 December 2026 by the U.S. Office of the National Cyber Director, NSA and CISA that new discoveries <q>impact the security of some cryptography currently in use</q> but <q>do not present an immediate and widespread threat</q>, as reported by Dark Reading.</p>
 
+      <h2>Microsoft Edge and Windows</h2>
+      <p>On 4 December 2026 Microsoft followed with two dates. The Edge team wrote that by 15 March 2027 <q>Microsoft Edge will stop trusting ECDSA P-256 (secp256r1) keys in certification authority (CA) certificates</q>, that <q>visitors to the site will see a full-page warning</q>, and that <q>these changes also apply to apps using Microsoft WebView2.</q> The same day the Microsoft Trusted Root Program announced it <q>will remove trust in ECDSA P-256 root certificates</q>, on <strong>23 February 2027</strong> for Windows, with other Microsoft products to follow.</p>
+      <ul>
+        <li><strong>Windows, 23 February 2027:</strong> P-256 <em>root</em> certificates. Apps that rely on Windows' own certificate checks stop trusting chains that end at one.</li>
+        <li><strong>Edge and WebView2, 15 March 2027:</strong> any CA certificate in the chain with a P-256 key, like Chrome.</li>
+        <li><strong>Chrome, 15 March 2027:</strong> any CA certificate in the chain with a P-256 key.</li>
+      </ul>
+
       <h2>Who is affected</h2>
       <p>The rule looks at <strong>the certificate authority's key</strong>, not yours. Every certificate between your site and the root it chains to counts: intermediates your server sends, and roots it doesn't. A site with an RSA or P-384 certificate is still affected if a CA above it uses P-256. Sites behind a CDN or managed host are affected through whichever certificate the provider serves.</p>
       <ul>
         <li><strong>Affected:</strong> any CA certificate in the served chain, or in every trust path a browser can build, has an ECDSA P-256 key.</li>
         <li><strong>At risk:</strong> the served chain is clean, but an alternative trust path runs through a P-256 CA.</li>
         <li><strong>Not affected:</strong> every CA key in the chain is P-384, RSA, or another non-P-256 type.</li>
+        <li><strong>Windows first:</strong> if the root at the top of your chain has a P-256 key, Windows stops trusting it on 23 February 2027.</li>
       </ul>
 
       <h2>How to check your site</h2>
-      <p>Run your domain through the <a href="/">PostCurve checker</a>. It reads the chain your server sends, builds trust paths against a public root store, and marks each CA certificate with its key type. It also tests whether your server accepts hybrid X25519MLKEM768 key exchange. For many domains, use the bulk check, the subdomain finder, or the free <a href="/tools.html">command-line tool</a>.</p>
+      <p>Run your domain through the <a href="/">PostCurve checker</a>. It reads the chain your server sends, builds trust paths against a public root store, and marks each CA certificate with its key type. It shows the Windows, Edge and Chrome dates for your chain, and tests whether your server accepts hybrid X25519MLKEM768 key exchange and actually picks it when a browser offers it. For servers it can't reach, paste the chain instead. For many domains, use the bulk check, the subdomain finder, or the free <a href="/tools.html">command-line tool</a>.</p>
 
       <h2>How to fix it</h2>
       <h3>Behind a CDN or managed host</h3>
-      <p>Whoever terminates HTTPS for your visitors controls the certificate. Check your provider's certificate settings for the issuing CA, switch to one without a P-256 CA key, or follow the provider's own guidance for the 15 March change.</p>
+      <p>Whoever terminates HTTPS for your visitors controls the certificate. Check your provider's certificate settings for the issuing CA, switch to one without a P-256 CA key, or follow the provider's own guidance for the 2027 changes.</p>
       <h3>Running your own server</h3>
       <p>Get a replacement certificate from a CA whose key is P-384 or RSA-3072 or larger, install it with its full chain, and update your ACME client so renewals don't bring the old chain back. While you're there, Google also strongly encourages moving your own key off P-256:</p>
 <pre><code># certbot: reissue with a P-384 key
@@ -211,14 +220,16 @@ ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;</code></pre>
 
       <h2>What this means for post-quantum migration</h2>
       <p>The 15 March deadline is about P-256 CA keys, not quantum computers. Google uses the same announcement to point further ahead: it encourages hybrid ML-KEM key agreement (X25519MLKEM768), which combines classical X25519 with ML-KEM, standardized by NIST in FIPS 203 in August 2024. It also says <q>full migration to PQC for the web will require support for post-quantum authentication via Merkle Tree Certificates (MTCs).</q></p>
-      <p>P-256 is also used outside HTTPS: in DNSSEC (algorithm 13), in login tokens signed with ES256, and in mail server certificates. Those aren't part of Chrome's change, but PostCurve checks them too so you can plan.</p>
+      <p>P-256 is also used outside HTTPS: in DNSSEC (algorithm 13), in login tokens signed with ES256, in SSH and VPN key exchange, and in mail server certificates. Those aren't part of the browser changes, though mail and directory clients on Windows will feel the root change. PostCurve checks them too so you can plan.</p>
 
       <h2>Timeline</h2>
       <ul>
         <li><strong>August 2024:</strong> NIST publishes FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA).</li>
         <li><strong>2 December 2026:</strong> ONCD, NSA and CISA joint statement on new cryptographic discoveries.</li>
         <li><strong>3 December 2026:</strong> Chrome announces it intends to stop trusting P-256 CA keys.</li>
-        <li><strong>15 March 2027:</strong> Chrome's planned cutoff for P-256 CA keys.</li>
+        <li><strong>4 December 2026:</strong> Microsoft announces the same date for Edge, and 23 February 2027 for Windows.</li>
+        <li><strong>23 February 2027:</strong> Windows removes trust in ECDSA P-256 root certificates.</li>
+        <li><strong>15 March 2027:</strong> Chrome and Edge stop trusting P-256 CA keys.</li>
       </ul>
     </section>
 
@@ -227,6 +238,7 @@ ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;</code></pre>
         <h2>Questions</h2>
       <details><summary>Which certificates does Chrome stop trusting?</summary><p>Certificates that chain to a certification authority whose key is ECDSA P-256 (also called secp256r1 or prime256v1). Google&#x27;s announcement says websites whose certificates chain to a P-256 CA will need a new certificate to stay trusted by default in Chrome.</p></details>
       <details><summary>My own certificate uses an RSA or P-384 key. Am I safe?</summary><p>Not necessarily. The rule is about the CA keys in your chain, not your own key. A site with an RSA leaf certificate is still affected if an intermediate or root above it has a P-256 key.</p></details>
+      <details><summary>Does Microsoft Edge do the same?</summary><p>Yes. Microsoft says Edge will stop trusting ECDSA P-256 keys in CA certificates by 15 March 2027, with a full-page warning, and that the change also applies to apps using WebView2. Separately, Windows removes P-256 root certificates on 23 February 2027.</p></details>
       <details><summary>What does a visitor see on an affected site?</summary><p>Google says Chrome will display a full-page interstitial to users visiting sites with certificates that chain to an ECDSA P-256 CA.</p></details>
       <details><summary>What should the replacement certificate use?</summary><p>A certificate issued by a CA that does not use an ECDSA P-256 key. Google suggests, ideally, one that is CNSA 1.0 compliant, which in practice means ECDSA P-384 or RSA with 3072 bits or more.</p></details>
       <details><summary>Is post-quantum cryptography required by 15 March 2027?</summary><p>No. The 15 March change is about P-256 CA keys. Google separately strongly encourages site operators to move their own keys off P-256 and adopt hybrid ML-KEM key agreement (X25519MLKEM768), and says full migration will need post-quantum authentication through Merkle Tree Certificates.</p></details>
@@ -237,6 +249,8 @@ ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;</code></pre>
       <h2>Sources</h2>
       <ol class="sources">
       <li><a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">Chrome Security Team, “Keeping HTTPS connections safe in Chrome”, 3 December 2026</a></li>
+      <li><a href="https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/" rel="noopener">Microsoft Edge Blog, “Post-quantum certificate changes coming to Microsoft Edge”, 4 December 2026</a></li>
+      <li><a href="https://github.com/TrustedRootProgram/Program-Requirements/blob/main/Announcements.md" rel="noopener">Microsoft Trusted Root Program, “Microsoft to Remove Trust in ECDSA P-256 Root Certificates”, 4 December 2026</a></li>
       <li><a href="https://www.darkreading.com/cybersecurity-operations/us-post-quantum-encryption-warning-ai-cracks-armor" rel="noopener">Dark Reading, “Pressure mounts for PQC migration”, December 2026</a></li>
       <li><a href="https://csrc.nist.gov/pubs/fips/203/final" rel="noopener">NIST, FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM), August 2024</a></li>
       </ol>

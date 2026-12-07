@@ -1,0 +1,13 @@
+{
+  "name": "postcurve",
+  "version": "1.1.0",
+  "description": "Check sites, domains, certificate chains, keys and code for the 2027 P-256 distrust (Windows, Chrome, Edge) and post-quantum key exchange, with step-by-step fixes.",
+  "author": { "name": "Tyler L. Jones", "url": "https://orcid.org/0009-0007-5393-7584" },
+  "homepage": "https://postcurve.dev",
+  "repository": "https://github.com/0xGrimnir/postcurve",
+  "license": "Apache-2.0",
+  "keywords": ["post-quantum", "pqc", "tls", "p-256", "certificates", "ml-kem", "cbom"],
+  "mcpServers": {
+    "postcurve": { "command": "postcurve", "args": ["mcp"] }
+  }
+}

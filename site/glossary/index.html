@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="Tyler L. Jones">
 <title>Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve</title>
-<meta name="description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<meta name="description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind the 2027 Windows, Chrome and Edge changes.">
 <link rel="canonical" href="https://postcurve.dev/glossary/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta property="og:site_name" content="PostCurve">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve">
-<meta property="og:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<meta property="og:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind the 2027 Windows, Chrome and Edge changes.">
 <meta property="og:url" content="https://postcurve.dev/glossary/">
 <meta property="og:image" content="https://postcurve.dev/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Glossary: P-256, ML-KEM, X25519MLKEM768 and post-quantum terms — PostCurve">
-<meta name="twitter:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind Chrome&#x27;s 15 March 2027 change.">
+<meta name="twitter:description" content="Plain definitions of ECDSA P-256, CNSA 1.0, ML-KEM, X25519MLKEM768, Merkle Tree Certificates, DNSSEC algorithm 13, ES256 and other terms behind the 2027 Windows, Chrome and Edge changes.">
 <meta name="twitter:image" content="https://postcurve.dev/og.png">
 <meta name="theme-color" content="#141413">
 <meta name="color-scheme" content="dark">
@@ -55,7 +55,7 @@
      "@type": "DefinedTerm",
      "@id": "https://postcurve.dev/glossary/#p-256",
      "name": "ECDSA P-256",
-     "description": "The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome intends to stop trusting in certificate authorities from 15 March 2027.",
+     "description": "The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome and Edge intend to stop trusting in certificate authorities from 15 March 2027 (Windows drops P-256 roots on 23 February 2027).",
      "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
     },
     {
@@ -204,6 +204,55 @@
      "name": "Hybrid key exchange",
      "description": "Combining a classical and a post-quantum key exchange so the connection stays secure as long as either one does.",
      "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#webview2",
+     "name": "WebView2",
+     "description": "The Microsoft Edge engine that Windows apps embed to show web content. It follows Edge's certificate rules, including the 15 March 2027 P-256 CA cutoff.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#hrr",
+     "name": "HelloRetryRequest",
+     "description": "A TLS 1.3 message in which the server asks the browser to start again with a key share for a different group. It costs an extra round trip on every new connection.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#quic",
+     "name": "HTTP/3 (QUIC)",
+     "description": "HTTP over the QUIC transport on UDP port 443. QUIC runs its own TLS 1.3 handshake, so its key exchange settings can differ from HTTPS over TCP.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#caa",
+     "name": "CAA",
+     "description": "Certification Authority Authorization: DNS records that list which certificate authorities may issue certificates for a domain. Update them before switching to a new CA.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#dkim",
+     "name": "DKIM",
+     "description": "DomainKeys Identified Mail: signatures that prove an email came from your domain, checked against a public key published in DNS.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#ikev2",
+     "name": "IKEv2",
+     "description": "Internet Key Exchange version 2, the protocol most IPsec VPNs use to agree keys. RFC 9370 lets it add ML-KEM as an extra key exchange.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
+    },
+    {
+     "@type": "DefinedTerm",
+     "@id": "https://postcurve.dev/glossary/#cbom",
+     "name": "CBOM",
+     "description": "Cryptographic bill of materials: an inventory of the algorithms, keys, certificates and protocols a system uses. CycloneDX 1.6 defines a standard format.",
+     "inDefinedTermSet": "https://postcurve.dev/glossary/#terms"
     }
    ]
   },
@@ -254,7 +303,7 @@
     <p class="byline">By <a href="https://orcid.org/0009-0007-5393-7584" rel="author">Tyler L. Jones</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
   </section>
   <dl class="surface-list glossary">
-      <div id="p-256"><dt>ECDSA P-256</dt><dd>The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome intends to stop trusting in certificate authorities from 15 March 2027.</dd></div>
+      <div id="p-256"><dt>ECDSA P-256</dt><dd>The Elliptic Curve Digital Signature Algorithm on the NIST P-256 curve, also called secp256r1 or prime256v1. It is the most widely used elliptic curve on the web, and the key type Chrome and Edge intend to stop trusting in certificate authorities from 15 March 2027 (Windows drops P-256 roots on 23 February 2027).</dd></div>
       <div id="p-384"><dt>ECDSA P-384</dt><dd>ECDSA on the larger NIST P-384 curve (secp384r1). Part of the CNSA 1.0 suite and a common replacement for P-256 CA and server keys.</dd></div>
       <div id="rsa-3072"><dt>RSA-3072</dt><dd>RSA with a 3072-bit modulus, the minimum RSA size in the CNSA 1.0 suite. A conservative choice for certificate and CA keys.</dd></div>
       <div id="ca"><dt>Certificate authority (CA)</dt><dd>An organization that issues certificates browsers trust. Its key signs the certificates below it in a chain.</dd></div>
@@ -276,6 +325,13 @@
       <div id="es256"><dt>ES256</dt><dd>The JSON Web Signature algorithm ECDSA P-256 with SHA-256, widely used to sign login tokens in OpenID Connect.</dd></div>
       <div id="starttls"><dt>STARTTLS</dt><dd>An SMTP command that upgrades a mail server connection to TLS, protecting email in transit between servers.</dd></div>
       <div id="hybrid"><dt>Hybrid key exchange</dt><dd>Combining a classical and a post-quantum key exchange so the connection stays secure as long as either one does.</dd></div>
+      <div id="webview2"><dt>WebView2</dt><dd>The Microsoft Edge engine that Windows apps embed to show web content. It follows Edge's certificate rules, including the 15 March 2027 P-256 CA cutoff.</dd></div>
+      <div id="hrr"><dt>HelloRetryRequest</dt><dd>A TLS 1.3 message in which the server asks the browser to start again with a key share for a different group. It costs an extra round trip on every new connection.</dd></div>
+      <div id="quic"><dt>HTTP/3 (QUIC)</dt><dd>HTTP over the QUIC transport on UDP port 443. QUIC runs its own TLS 1.3 handshake, so its key exchange settings can differ from HTTPS over TCP.</dd></div>
+      <div id="caa"><dt>CAA</dt><dd>Certification Authority Authorization: DNS records that list which certificate authorities may issue certificates for a domain. Update them before switching to a new CA.</dd></div>
+      <div id="dkim"><dt>DKIM</dt><dd>DomainKeys Identified Mail: signatures that prove an email came from your domain, checked against a public key published in DNS.</dd></div>
+      <div id="ikev2"><dt>IKEv2</dt><dd>Internet Key Exchange version 2, the protocol most IPsec VPNs use to agree keys. RFC 9370 lets it add ML-KEM as an extra key exchange.</dd></div>
+      <div id="cbom"><dt>CBOM</dt><dd>Cryptographic bill of materials: an inventory of the algorithms, keys, certificates and protocols a system uses. CycloneDX 1.6 defines a standard format.</dd></div>
   </dl>
   <p class="hint" style="margin-top:24px">See how these fit together in the <a href="/chrome-p256-ca-distrust/">guide to Chrome's P-256 CA distrust</a>.</p>
 </div>

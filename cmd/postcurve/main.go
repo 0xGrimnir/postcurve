@@ -3,8 +3,10 @@
 //
 //	postcurve check example.com shop.example.com
 //	postcurve check -f domains.txt --csv > results.csv
-//	postcurve check --domain --ssh example.com
-//	postcurve discover example.com
+//	postcurve check --all example.com
+//	postcurve discover --issuers example.com
+//	postcurve scan ./my-repo
+//	postcurve mcp
 package main
 
 import (
@@ -33,8 +35,16 @@ var version = "dev"
 const usage = `PostCurve — certificate and post-quantum readiness checks.
 
 Usage:
-  postcurve check [flags] [domain ...]   Check domains (HTTPS; add --domain for DNSSEC, mail, signing keys)
-  postcurve discover [--limit N] domain  List hostnames seen in Certificate Transparency logs
+  postcurve check [flags] [domain ...]   Check domains (HTTPS; --domain or --all for DNSSEC, CAA, mail,
+                                         DKIM, signing keys, SSH, other TLS ports and VPN)
+  postcurve discover [--issuers] domain  List hostnames (and issuing CAs) from Certificate Transparency logs
+  postcurve chain [file.pem | -]         Check a certificate chain you paste or save, without connecting
+  postcurve keys github:USER | gitlab:USER | EMAIL
+                                         Check published SSH and PGP keys
+  postcurve scan [path]                  Scan code, configs, keys, certificates and binaries locally
+  postcurve fix [--server S] domain      Show step-by-step fixes for a domain's server
+  postcurve verify result.jws            Verify a signed result from the PostCurve API
+  postcurve mcp                          Run as an MCP server (stdio) for AI assistants
   postcurve version
 
 Run "postcurve <command> -h" for flags.
@@ -53,6 +63,18 @@ func main() {
 		code = cmdCheck(ctx, os.Args[2:])
 	case "discover":
 		code = cmdDiscover(ctx, os.Args[2:])
+	case "chain":
+		code = cmdChain(os.Args[2:])
+	case "keys":
+		code = cmdKeys(ctx, os.Args[2:])
+	case "scan":
+		code = cmdScan(os.Args[2:])
+	case "fix":
+		code = cmdFix(ctx, os.Args[2:])
+	case "verify":
+		code = cmdVerify(ctx, os.Args[2:])
+	case "mcp":
+		code = cmdMCP(ctx)
 	case "version", "--version", "-v":
 		fmt.Println("postcurve", version)
 	case "help", "-h", "--help":
@@ -182,14 +204,27 @@ func cmdCheck(ctx context.Context, args []string) int {
 	file := fs.String("f", "", "read domains from a file (one per line, or rank,domain CSV; - for stdin)")
 	asJSON := fs.Bool("json", false, "print full JSON results")
 	asCSV := fs.Bool("csv", false, "print CSV")
-	domain := fs.Bool("domain", false, "also check DNSSEC, mail servers and login signing keys")
-	ssh := fs.Bool("ssh", false, "with --domain, also read the SSH server's key-exchange offer on port 22")
+	domain := fs.Bool("domain", false, "also check DNSSEC, CAA, mail servers, DKIM and login signing keys")
+	ssh := fs.Bool("ssh", false, "also read the SSH server's offer on port 22 (implies --domain)")
+	ports := fs.Bool("ports", false, "also check TLS on ports 465, 587, 636, 993, 995 and 8443 (implies --domain)")
+	vpn := fs.Bool("vpn", false, "also probe IKEv2 VPN gateways at common names (implies --domain)")
+	all := fs.Bool("all", false, "every check: --domain --ssh --ports --vpn")
+	asMD := fs.Bool("md", false, "print a Markdown report with an executive summary")
+	asHTML := fs.Bool("html", false, "print a printable HTML report")
+	asCBOM := fs.Bool("cbom", false, "print a CycloneDX 1.6 cryptographic bill of materials (CBOM)")
 	conc := fs.Int("concurrency", 8, "domains checked at once")
 	failOn := fs.String("fail-on", "none", "exit with status 1 if any domain is: p256ca | warn | fail | none")
 	timeout := fs.Duration("timeout", 8*time.Second, "per-connection timeout")
 	allowPrivate := fs.Bool("allow-private", false, "allow private and internal addresses (for checking your own network)")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, "Usage: postcurve check [flags] [domain ...]\n\n"); fs.PrintDefaults() }
 	pos := parseArgs(fs, args)
+	if *all {
+		*ssh, *ports, *vpn = true, true, true
+	}
+	if *ssh || *ports || *vpn {
+		*domain = true
+	}
+	quiet := *asJSON || *asCSV || *asMD || *asHTML || *asCBOM
 
 	hosts, err := readHosts(pos, *file, nil)
 	if err != nil {
@@ -206,23 +241,36 @@ func cmdCheck(ctx context.Context, args []string) int {
 	run(ctx, ck, hosts, max(1, *conc), func(i int, r *check.Result) {
 		results[i] = r
 		done++
-		if len(hosts) > 1 && !*asJSON && !*asCSV {
+		if len(hosts) > 1 && !quiet {
 			fmt.Fprintf(os.Stderr, "\r%d/%d checked", done, len(hosts))
 		}
 	})
-	if len(hosts) > 1 && !*asJSON && !*asCSV {
+	if len(hosts) > 1 && !quiet {
 		fmt.Fprint(os.Stderr, "\r                    \r")
 	}
 	var domains []*check.DomainReport
 	if *domain {
 		for _, h := range hosts {
 			c, cancel := context.WithTimeout(ctx, 90*time.Second)
-			domains = append(domains, ck.CheckDomain(c, h.Host, check.DomainOptions{SSH: *ssh}))
+			domains = append(domains, ck.CheckDomain(c, h.Host, check.DomainOptions{SSH: *ssh, Services: *ports, VPN: *vpn}))
 			cancel()
 		}
 	}
 
 	switch {
+	case *asMD:
+		fmt.Print(check.ReportMarkdown(results, domains, "https://postcurve.dev"))
+	case *asHTML:
+		h, err := check.ReportHTML(results, domains, "https://postcurve.dev")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Print(h)
+	case *asCBOM:
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		enc.Encode(check.BuildCBOM(results, domains, version))
 	case *asJSON:
 		type out struct {
 			HTTPS  *check.Result       `json:"https"`
@@ -241,20 +289,20 @@ func cmdCheck(ctx context.Context, args []string) int {
 		enc.Encode(list)
 	case *asCSV:
 		w := csv.NewWriter(os.Stdout)
-		head := []string{"host", "verdict", "p256_ca", "p256_cas", "hybrid_pq", "leaf_key", "issuer", "issuer_org", "cdn", "tls", "error"}
+		head := []string{"host", "verdict", "p256_ca", "p256_cas", "windows_root", "hybrid_pq", "default_group", "leaf_key", "issuer", "issuer_org", "cdn", "tls", "error"}
 		if domains != nil {
-			head = append(head, "dnssec", "mail", "signing_keys", "ssh")
+			head = append(head, "dnssec", "caa", "mail", "dkim", "signing_keys", "ssh", "services", "vpn")
 		}
 		w.Write(head)
 		for i, r := range results {
 			s := check.Summarize(r)
-			row := []string{s.Host, s.Verdict, s.P256CA, strings.Join(s.P256CAs, "; "), pqText(s.HybridPQ), s.LeafKey, s.Issuer, s.IssuerOrg, s.CDN, s.TLS, s.Error}
+			row := []string{s.Host, s.Verdict, s.P256CA, strings.Join(s.P256CAs, "; "), s.WinRoot, pqText(s.HybridPQ), s.Group, s.LeafKey, s.Issuer, s.IssuerOrg, s.CDN, s.TLS, s.Error}
 			if domains != nil {
 				st := map[string]string{}
 				for _, sec := range domains[i].Sections {
 					st[sec.ID] = sec.Status + ": " + sec.Summary
 				}
-				row = append(row, st["dnssec"], st["mail"], st["signing"], st["ssh"])
+				row = append(row, st["dnssec"], st["caa"], st["mail"], st["dkim"], st["signing"], st["ssh"], st["services"], st["vpn"])
 			}
 			w.Write(row)
 		}
@@ -264,14 +312,14 @@ func cmdCheck(ctx context.Context, args []string) int {
 			printDetail(results[0])
 		} else {
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "HOST\tVERDICT\tP-256 CA\tPQ KEY EXCHANGE\tYOUR KEY\tISSUER")
+			fmt.Fprintln(tw, "HOST\tVERDICT\tP-256 CA\tWINDOWS ROOT\tPQ KEY EXCHANGE\tYOUR KEY\tISSUER")
 			for _, r := range results {
 				s := check.Summarize(r)
 				if s.Verdict == "error" {
-					fmt.Fprintf(tw, "%s\terror\t-\t-\t-\t%s\n", s.Host, s.Error)
+					fmt.Fprintf(tw, "%s\terror\t-\t-\t-\t-\t%s\n", s.Host, s.Error)
 					continue
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", s.Host, s.Verdict, s.P256CA, pqText(s.HybridPQ), s.LeafKey, s.Issuer)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Host, s.Verdict, s.P256CA, s.WinRoot, pqText(s.HybridPQ), s.LeafKey, s.Issuer)
 			}
 			tw.Flush()
 		}
@@ -319,7 +367,25 @@ func printDetail(r *check.Result) {
 		fmt.Printf("  %s %s\n", r.Summary, r.Error)
 		return
 	}
-	fmt.Printf("  %s  %s  %s\n\n", r.IP, r.TLSVer, firstNonEmpty(r.CDN, r.Server))
+	fmt.Printf("  %s  %s  %s\n", r.IP, r.TLSVer, firstNonEmpty(r.CDN, r.Server))
+	if len(r.Versions) > 0 {
+		fmt.Printf("  Accepts %s", strings.Join(r.Versions, ", "))
+		if r.DefaultGroup != "" {
+			fmt.Printf("; a browser-style handshake gets %s", r.DefaultGroup)
+		}
+		if r.HTTP3 != nil && r.HTTP3.Group != "" {
+			fmt.Printf("; HTTP/3 gets %s", r.HTTP3.Group)
+		}
+		fmt.Println()
+	}
+	fmt.Println()
+	if len(r.Platforms) > 0 {
+		fmt.Println("  2027 changes")
+		for _, p := range r.Platforms {
+			fmt.Printf("    %-16s %s  %s\n", p.Name, p.Date, p.Status)
+		}
+		fmt.Println()
+	}
 	path := r.Served
 	if len(r.Paths) > 0 {
 		path = r.Paths[0]
@@ -371,6 +437,7 @@ func firstNonEmpty(a ...string) string {
 func cmdDiscover(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("discover", flag.ExitOnError)
 	limit := fs.Int("limit", 1000, "maximum names to print")
+	issuers := fs.Bool("issuers", false, "also list the CAs that issued current certificates, and their key types (printed to stderr)")
 	fs.Usage = func() {
 		fmt.Fprint(os.Stderr, "Usage: postcurve discover [--limit N] domain\n\nLists hostnames under domain found in Certificate Transparency logs.\nPipe into a check:  postcurve discover example.com | postcurve check -f -\n\n")
 		fs.PrintDefaults()
@@ -387,6 +454,17 @@ func cmdDiscover(ctx context.Context, args []string) int {
 	}
 	for _, n := range d.Names {
 		fmt.Println(n)
+	}
+	if *issuers {
+		newChecker(false, 8*time.Second).IssuerKeys(ctx, d, 8)
+		fmt.Fprintln(os.Stderr, "\nIssuing CAs (current certificates):")
+		for _, is := range d.Issuers {
+			flag := ""
+			if is.IsP256 {
+				flag = "  ← P-256 CA key"
+			}
+			fmt.Fprintf(os.Stderr, "  %5d  %-40s %s%s\n", is.Certs, is.Name, firstNonEmpty(is.KeyType, "?"), flag)
+		}
 	}
 	if d.Truncated {
 		fmt.Fprintf(os.Stderr, "(%d of %d shown; raise --limit)\n", len(d.Names), d.Total)
