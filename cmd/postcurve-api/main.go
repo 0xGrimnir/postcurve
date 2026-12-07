@@ -1,0 +1,473 @@
+// Command postcurve-api serves the PostCurve checker over HTTP.
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"html"
+	"log"
+	"net"
+	"net/http"
+	"net/mail"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/0xGrimnir/postcurve/check"
+)
+
+const maxBulk = 25
+
+type limiter struct {
+	rate, burst float64 // tokens per minute, bucket size
+	mu          sync.Mutex
+	b           map[string]*bucket
+}
+
+type bucket struct {
+	tokens float64
+	last   time.Time
+}
+
+func newLimiter(perMin, burst float64) *limiter {
+	return &limiter{rate: perMin, burst: burst, b: map[string]*bucket{}}
+}
+
+func (l *limiter) allow(key string, cost float64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	b := l.b[key]
+	if b == nil {
+		if len(l.b) > 50000 {
+			l.b = map[string]*bucket{}
+		}
+		b = &bucket{tokens: l.burst, last: now}
+		l.b[key] = b
+	}
+	b.tokens += now.Sub(b.last).Minutes() * l.rate
+	if b.tokens > l.burst {
+		b.tokens = l.burst
+	}
+	b.last = now
+	if b.tokens < cost {
+		return false
+	}
+	b.tokens -= cost
+	return true
+}
+
+type cache[T any] struct {
+	mu  sync.Mutex
+	ttl time.Duration
+	m   map[string]cacheItem[T]
+}
+
+type cacheItem[T any] struct {
+	at time.Time
+	v  T
+}
+
+func newCache[T any](ttl time.Duration) *cache[T] {
+	return &cache[T]{ttl: ttl, m: map[string]cacheItem[T]{}}
+}
+
+func (c *cache[T]) get(k string) (T, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	it, ok := c.m[k]
+	if !ok || time.Since(it.at) > c.ttl {
+		var zero T
+		return zero, false
+	}
+	return it.v, true
+}
+
+func (c *cache[T]) put(k string, v T) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.m) > 20000 {
+		c.m = map[string]cacheItem[T]{}
+	}
+	c.m[k] = cacheItem[T]{time.Now(), v}
+}
+
+type server struct {
+	ck      *check.Checker
+	origins map[string]bool
+	dataDir string
+	admin   string
+	sem     chan struct{}
+	saveMu  sync.Mutex
+
+	limCheck, limDomain, limBulk, limDiscover, limBadge, limForm *limiter
+
+	checks    *cache[*check.Result]
+	domains   *cache[*check.DomainReport]
+	discovers *cache[*check.Discovery]
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	roots, err := x509.SystemCertPool()
+	if err != nil || roots == nil {
+		roots = x509.NewCertPool()
+	}
+	if extra := os.Getenv("EXTRA_ROOTS"); extra != "" { // testing only
+		if pem, err := os.ReadFile(extra); err == nil {
+			roots.AppendCertsFromPEM(pem)
+		}
+	}
+	ck := check.New(roots, &check.Guard{AllowPrivate: os.Getenv("ALLOW_PRIVATE") == "1", Resolver: net.DefaultResolver})
+	ck.Port = env("CHECK_PORT", "443")
+	ck.SMTPPort = env("SMTP_PORT", "25")
+	if v := os.Getenv("CT_SOURCE"); v != "" {
+		check.CTSource = v
+	}
+	s := &server{
+		ck:          ck,
+		origins:     map[string]bool{},
+		dataDir:     env("DATA_DIR", "./data"),
+		admin:       os.Getenv("ADMIN_TOKEN"),
+		sem:         make(chan struct{}, 32),
+		limCheck:    newLimiter(10, 6),
+		limDomain:   newLimiter(6, 4),
+		limBulk:     newLimiter(0.3, 2), // two bulk runs, then one every ~3 minutes
+		limDiscover: newLimiter(3, 3),
+		limBadge:    newLimiter(60, 30),
+		limForm:     newLimiter(3, 3),
+		checks:      newCache[*check.Result](5 * time.Minute),
+		domains:     newCache[*check.DomainReport](10 * time.Minute),
+		discovers:   newCache[*check.Discovery](time.Hour),
+	}
+	for _, o := range strings.Split(env("ALLOWED_ORIGINS", "*"), ",") {
+		s.origins[strings.TrimSpace(o)] = true
+	}
+	_ = os.MkdirAll(s.dataDir, 0o700)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /api/check", s.handleCheck)
+	mux.HandleFunc("GET /api/domain", s.handleDomain)
+	mux.HandleFunc("POST /api/bulk", s.handleBulk)
+	mux.HandleFunc("GET /api/discover", s.handleDiscover)
+	mux.HandleFunc("GET /api/badge", s.handleBadge)
+	mux.HandleFunc("POST /api/interest", s.handleInterest)
+	mux.HandleFunc("GET /api/admin/interest", s.handleExport)
+
+	addr := ":" + env("PORT", "8080")
+	log.Printf("listening on %s", addr)
+	srv := &http.Server{Addr: addr, Handler: s.cors(mux), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 120 * time.Second}
+	log.Fatal(srv.ListenAndServe())
+}
+
+func (s *server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		o := r.Header.Get("Origin")
+		if o != "" && (s.origins["*"] || s.origins[o]) {
+			w.Header().Set("Access-Control-Allow-Origin", o)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	if v := r.Header.Get("Fly-Client-IP"); v != "" {
+		return v
+	}
+	if v := r.Header.Get("CF-Connecting-IP"); v != "" {
+		return v
+	}
+	h, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return h
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func tooMany(w http.ResponseWriter) {
+	writeJSON(w, 429, map[string]string{"error": "Too many requests from your network. Give it a minute."})
+}
+
+// slot waits for a worker slot so the server never runs too many checks at once.
+func (s *server) slot(w http.ResponseWriter) (func(), bool) {
+	select {
+	case s.sem <- struct{}{}:
+		return func() { <-s.sem }, true
+	case <-time.After(15 * time.Second):
+		writeJSON(w, 503, map[string]string{"error": "We're busy right now. Try again in a moment."})
+		return nil, false
+	}
+}
+
+func (s *server) httpsCheck(ctx context.Context, host string, fresh bool) *check.Result {
+	if c, ok := s.checks.get(host); ok && !fresh {
+		return c
+	}
+	res := s.ck.Check(ctx, host)
+	if res.Verdict != "error" {
+		s.checks.put(host, res)
+	}
+	return res
+}
+
+func (s *server) handleCheck(w http.ResponseWriter, r *http.Request) {
+	host, err := check.NormalizeHost(r.URL.Query().Get("host"))
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	fresh := r.URL.Query().Get("fresh") == "1"
+	if c, ok := s.checks.get(host); ok && !fresh {
+		writeJSON(w, 200, c)
+		return
+	}
+	if !s.limCheck.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	done, ok := s.slot(w)
+	if !ok {
+		return
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+	defer cancel()
+	res := s.httpsCheck(ctx, host, true)
+	log.Printf("check host=%s verdict=%s p256ca=%s", host, res.Verdict, res.P256CA)
+	writeJSON(w, 200, res)
+}
+
+func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
+	host, err := check.NormalizeHost(r.URL.Query().Get("host"))
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if c, ok := s.domains.get(host); ok {
+		writeJSON(w, 200, c)
+		return
+	}
+	if !s.limDomain.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	done, ok := s.slot(w)
+	if !ok {
+		return
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	rep := s.ck.CheckDomain(ctx, host, check.DomainOptions{}) // SSH stays CLI-only
+	s.domains.put(host, rep)
+	writeJSON(w, 200, rep)
+}
+
+func (s *server) handleBulk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Hosts []string `json:"hosts"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "Send a JSON body like {\"hosts\": [\"example.com\"]}."})
+		return
+	}
+	seen, hosts, bad := map[string]bool{}, []string{}, []check.Summary{}
+	for _, h := range in.Hosts {
+		n, err := check.NormalizeHost(h)
+		if err != nil {
+			if strings.TrimSpace(h) != "" {
+				bad = append(bad, check.Summary{Host: strings.TrimSpace(h), Verdict: "error", Error: err.Error()})
+			}
+			continue
+		}
+		if !seen[n] {
+			seen[n] = true
+			hosts = append(hosts, n)
+		}
+	}
+	if len(hosts) == 0 {
+		writeJSON(w, 400, map[string]string{"error": "Add at least one domain."})
+		return
+	}
+	if len(hosts) > maxBulk {
+		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("Up to %d domains per run here. For more, use the free command-line tool.", maxBulk)})
+		return
+	}
+	if !s.limBulk.allow(clientIP(r), 1) {
+		writeJSON(w, 429, map[string]string{"error": "You've run a few bulk checks already. Wait a few minutes, or use the command-line tool for big lists."})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+	defer cancel()
+	out := make([]check.Summary, len(hosts))
+	var wg sync.WaitGroup
+	work := make(chan int)
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range work {
+				select {
+				case s.sem <- struct{}{}:
+				case <-ctx.Done():
+					out[i] = check.Summary{Host: hosts[i], Verdict: "error", Error: "timed out"}
+					continue
+				}
+				out[i] = check.Summarize(s.httpsCheck(ctx, hosts[i], false))
+				<-s.sem
+			}
+		}()
+	}
+	for i := range hosts {
+		work <- i
+	}
+	close(work)
+	wg.Wait()
+	log.Printf("bulk n=%d", len(hosts))
+	writeJSON(w, 200, map[string]any{"results": append(out, bad...)})
+}
+
+func (s *server) handleDiscover(w http.ResponseWriter, r *http.Request) {
+	host, err := check.NormalizeHost(r.URL.Query().Get("domain"))
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if c, ok := s.discovers.get(host); ok {
+		writeJSON(w, 200, c)
+		return
+	}
+	if !s.limDiscover.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	d, err := check.Discover(r.Context(), host, 200)
+	if err != nil {
+		writeJSON(w, 502, map[string]string{"error": err.Error()})
+		return
+	}
+	s.discovers.put(host, d)
+	writeJSON(w, 200, d)
+}
+
+// handleBadge returns a small SVG status badge for READMEs and websites.
+func (s *server) handleBadge(w http.ResponseWriter, r *http.Request) {
+	host, err := check.NormalizeHost(r.URL.Query().Get("host"))
+	label, color := "invalid domain", "#6b6b6b"
+	if err == nil {
+		res, ok := s.checks.get(host)
+		if !ok && s.limBadge.allow(clientIP(r), 1) {
+			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+			res = s.httpsCheck(ctx, host, false)
+			cancel()
+			ok = true
+		}
+		switch {
+		case !ok:
+			label = "try later"
+		case res.Verdict == "error":
+			label = "unreachable"
+		case res.P256CA == "affected":
+			label, color = "P-256 CA", "#c8463c"
+		case res.P256CA == "at-risk":
+			label, color = "at risk", "#b8862b"
+		case res.HybridPQ != nil && *res.HybridPQ:
+			label, color = "PQ ready", "#2f8a5b"
+		default:
+			label, color = "ready", "#2f8a5b"
+		}
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Write([]byte(badgeSVG("PostCurve", label, color)))
+}
+
+func textWidth(s string) int { return len(s)*7 + 12 }
+
+func badgeSVG(left, right, color string) string {
+	lw, rw := textWidth(left), textWidth(right)
+	tw := lw + rw
+	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="20" role="img" aria-label="%s: %s"><title>%s: %s</title><rect width="%d" height="20" rx="3" fill="#111"/><rect x="%d" width="%d" height="20" rx="3" fill="%s"/><rect x="%d" width="6" height="20" fill="%s"/><g fill="#f2f2ef" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11"><text x="%d" y="14">%s</text><text x="%d" y="14">%s</text></g></svg>`,
+		tw, html.EscapeString(left), html.EscapeString(right), html.EscapeString(left), html.EscapeString(right),
+		tw, lw, rw, color, lw, color, 6, html.EscapeString(left), lw+6, html.EscapeString(right))
+}
+
+// signup is one "watch my domains" request from the site.
+type signup struct {
+	Email   string    `json:"email"`
+	Count   string    `json:"count,omitempty"`
+	Role    string    `json:"role,omitempty"`
+	Domains string    `json:"domains,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (s *server) handleInterest(w http.ResponseWriter, r *http.Request) {
+	if !s.limForm.allow(clientIP(r), 1) {
+		tooMany(w)
+		return
+	}
+	var in signup
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad request"})
+		return
+	}
+	a, err := mail.ParseAddress(strings.TrimSpace(in.Email))
+	if err != nil || !strings.Contains(a.Address, ".") {
+		writeJSON(w, 400, map[string]string{"error": "Enter a valid email address."})
+		return
+	}
+	in.Email = a.Address
+	in.Count, in.Role, in.Domains = clip(in.Count, 32), clip(in.Role, 48), clip(in.Domains, 2000)
+	in.At = time.Now().UTC()
+	line, _ := json.Marshal(in)
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	f, err := os.OpenFile(filepath.Join(s.dataDir, "interest.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "Couldn't save that. Please try again."})
+		return
+	}
+	defer f.Close()
+	f.Write(append(line, '\n'))
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *server) handleExport(w http.ResponseWriter, r *http.Request) {
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if s.admin == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(s.admin)) != 1 {
+		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+		return
+	}
+	http.ServeFile(w, r, filepath.Join(s.dataDir, "interest.jsonl"))
+}

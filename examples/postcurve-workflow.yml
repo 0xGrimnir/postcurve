@@ -1,0 +1,17 @@
+# Copy into .github/workflows/postcurve.yml in any repository.
+# Runs every Monday and on demand; fails if a domain chains to a P-256 CA.
+name: PostCurve
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: 0xGrimnir/postcurve@v1
+        with:
+          domains: |
+            example.com
+            www.example.com
+          fail-on: p256ca

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch my domains — PostCurve</title>
+<meta name="description" content="Tell us if you would use monitoring for the 15 March 2027 P-256 CA cutoff and post-quantum readiness.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-head solid">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
+    <nav aria-label="Main">
+      <a href="/">Check</a>
+      <a class="opt" href="tools.html">Tools</a>
+      <a href="watch.html" aria-current="page">Watch</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<div class="wrap">
+  <section class="page-top">
+    <h1>Want us to watch your domains?</h1>
+    <p class="lede">We're deciding whether to build monitoring: regular rechecks of every domain you list, and an email when something changes or needs fixing before 15 March. Tell us if you'd use it. No cost, no commitment.</p>
+    <form class="form" id="interest-form" novalidate>
+      <label>Email<input type="email" name="email" autocomplete="email" required></label>
+      <label>How many domains?
+        <select name="count"><option value="1-5">1 to 5</option><option value="6-25">6 to 25</option><option value="26-100">26 to 100</option><option value="100+">More than 100</option></select>
+      </label>
+      <label>Which describes you best?
+        <select name="role"><option value="site-owner">I run my own site or business</option><option value="agency">Agency or consultant with client sites</option><option value="it-team">IT or security team</option><option value="hosting">Hosting or managed services provider</option><option value="other">Something else</option></select>
+      </label>
+      <label>Domains you'd want watched (optional)<textarea name="domains" placeholder="example.com, shop.example.com"></textarea></label>
+      <div><button class="btn" type="submit">Send</button></div>
+      <p class="form-error" id="interest-error" role="alert" hidden></p>
+      <p class="ok-msg" id="interest-ok" role="status" hidden>Thanks, we've got it. We'll email you if we build monitoring.</p>
+    </form>
+  </section>
+</div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0.</span>
+    <nav aria-label="Footer">
+      <a href="tools.html">Tools</a>
+      <a href="watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/">Source</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a class="contact-link" href="#">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var cfg = window.CC_CONFIG || {};
+  var form = document.getElementById("interest-form");
+  var err = document.getElementById("interest-error"), ok = document.getElementById("interest-ok");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    err.hidden = true; ok.hidden = true;
+    var data = { email: form.email.value.trim(), count: form.count.value, role: form.role.value, domains: form.domains.value.trim() };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) { err.textContent = "Enter a valid email address."; err.hidden = false; return; }
+    var btn = form.querySelector("button"); btn.disabled = true;
+    fetch(cfg.apiBase.replace(/\/$/, "") + "/api/interest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { if (!x.ok) { err.textContent = x.j.error || "Couldn't send that. Try again."; err.hidden = false; return; } ok.hidden = false; form.reset(); })
+      .catch(function () { err.textContent = "We couldn't reach the server. Try again in a moment."; err.hidden = false; })
+      .then(function () { btn.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

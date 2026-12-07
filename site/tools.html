@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools — PostCurve</title>
+<meta name="description" content="PostCurve's command-line tool, GitHub Action, README badge and API.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-head solid">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="PostCurve home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28 C4.5 15 8.5 9.5 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="currentColor"><circle cx="19" cy="9" r="1.9"/><circle cx="25.5" cy="9" r="1.9" opacity=".7"/><circle cx="19" cy="15.5" r="1.9" opacity=".7"/><circle cx="25.5" cy="15.5" r="1.9" opacity=".45"/><circle cx="19" cy="22" r="1.9" opacity=".45"/><circle cx="25.5" cy="22" r="1.9" opacity=".3"/><circle cx="12.5" cy="22" r="1.9" opacity=".7"/></g></svg>PostCurve</a>
+    <nav aria-label="Main">
+      <a href="/">Check</a>
+      <a class="opt" href="tools.html" aria-current="page">Tools</a>
+      <a href="watch.html">Watch</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<div class="wrap">
+  <section class="page-top">
+    <h1>Take it anywhere.</h1>
+    <p class="lede">The checker behind this site is open source. Run it on your own machine with no limits, wire it into CI, put a live badge on your README, or call the API.</p>
+  </section>
+  <section class="prose">
+    <h2>Command-line tool</h2>
+    <p>Download the binary for your system from the <a class="repo-link" href="https://github.com/">releases page</a>, or build it with Go 1.24+ from the source. Checks run from your own network, so there's no rate limit and you can check internal hosts with <code>--allow-private</code>.</p>
+<pre><code># One domain, with chain of trust and fix steps
+postcurve check example.com
+
+# Bulk: a file with one domain per line, as CSV
+postcurve check -f domains.txt --csv &gt; results.csv
+
+# Everything: HTTPS plus DNSSEC, mail servers, login signing keys and SSH
+postcurve check --domain --ssh example.com
+
+# Every hostname that has had a certificate, checked in one go
+postcurve discover example.com | postcurve check -f -</code></pre>
+
+    <h2>GitHub Action</h2>
+    <p>Fail a build, or a weekly scheduled job, when any of your domains chains to a P-256 CA.</p>
+<pre><code>name: PostCurve
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: 0xGrimnir/postcurve@v1
+        with:
+          domains: |
+            example.com
+            www.example.com
+          fail-on: p256ca</code></pre>
+
+    <h2>README badge</h2>
+    <p>A live status badge, refreshed hourly. Check any domain on the home page to get its snippet.</p>
+<pre><code data-api>[![PostCurve](https://api.postcurve.dev/api/badge?host=example.com)](https://postcurve.dev/?host=example.com)</code></pre>
+
+    <h2>API</h2>
+    <p>Free for reasonable use, with per-network rate limits. JSON responses.</p>
+<pre><code data-api>GET  https://api.postcurve.dev/api/check?host=example.com      # HTTPS chain and post-quantum key exchange
+GET  https://api.postcurve.dev/api/domain?host=example.com     # DNSSEC, mail servers, login signing keys
+POST https://api.postcurve.dev/api/bulk  {"hosts": [...]}      # up to 25 domains
+GET  https://api.postcurve.dev/api/discover?domain=example.com # hostnames from Certificate Transparency
+GET  https://api.postcurve.dev/api/badge?host=example.com      # SVG badge</code></pre>
+  </section>
+</div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span>PostCurve. Certificate and post-quantum readiness. Free and open source under Apache 2.0.</span>
+    <nav aria-label="Footer">
+      <a href="tools.html">Tools</a>
+      <a href="watch.html">Watch my domains</a>
+      <a class="repo-link" href="https://github.com/">Source</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a class="contact-link" href="#">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+</body>
+</html>

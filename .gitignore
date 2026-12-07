@@ -1,0 +1,6 @@
+data/
+*.jsonl
+/postcurve
+/postcurve-api
+/postcurve.exe
+dist/

@@ -1,0 +1,5 @@
+site
+dist
+data
+*.md
+.github

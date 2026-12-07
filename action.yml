@@ -1,0 +1,40 @@
+name: PostCurve check
+description: Fail a build when your domains chain to a P-256 CA, or report certificate and post-quantum readiness.
+author: Tyler L. Jones
+branding:
+  icon: shield
+  color: gray-dark
+inputs:
+  domains:
+    description: Domains to check, one per line or space-separated.
+    required: true
+  fail-on:
+    description: "Fail the job if any domain is: p256ca (chains to a P-256 CA), fail, warn, or none."
+    default: p256ca
+  domain-checks:
+    description: Also check DNSSEC, mail servers and login signing keys (true/false).
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: "1.24"
+        cache: false
+    - name: Build PostCurve
+      shell: bash
+      run: cd "$GITHUB_ACTION_PATH" && go build -o "$RUNNER_TEMP/postcurve" ./cmd/postcurve
+    - name: Check domains
+      shell: bash
+      env:
+        PC_DOMAINS: ${{ inputs.domains }}
+        PC_FAIL_ON: ${{ inputs.fail-on }}
+        PC_DOMAIN_CHECKS: ${{ inputs.domain-checks }}
+      run: |
+        extra=""
+        if [ "$PC_DOMAIN_CHECKS" = "true" ]; then extra="--domain"; fi
+        printf '%s\n' $PC_DOMAINS > "$RUNNER_TEMP/domains.txt"
+        "$RUNNER_TEMP/postcurve" check $extra --fail-on "$PC_FAIL_ON" -f "$RUNNER_TEMP/domains.txt" | tee "$RUNNER_TEMP/postcurve.txt"
+        status=${PIPESTATUS[0]}
+        { echo '### PostCurve'; echo '```'; cat "$RUNNER_TEMP/postcurve.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        exit $status

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use PostCurve in research, please cite it as below."
+title: "PostCurve"
+abstract: "Finds ECDSA P-256 and missing post-quantum protection across a domain's public cryptography: certificate chains, key exchange, DNSSEC, mail servers, login signing keys and SSH."
+type: software
+authors:
+  - family-names: "Jones"
+    given-names: "Tyler L."
+    orcid: "https://orcid.org/0009-0007-5393-7584"
+repository-code: "https://github.com/0xGrimnir/postcurve"
+url: "https://postcurve.dev"
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-07"
+keywords:
+  - post-quantum cryptography
+  - TLS
+  - PKI
+  - DNSSEC
+  - ECDSA P-256
