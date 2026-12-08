@@ -37,6 +37,7 @@ postcurve check example.com                       # chain, Windows/Edge/Chrome d
 postcurve check -f domains.txt --csv > out.csv    # bulk, no limit
 postcurve check --all example.com                 # plus DNSSEC, CAA, mail, DKIM, signing keys, SSH, ports, VPN
 postcurve check --html -f domains.txt > r.html    # client report with an executive summary (or --md)
+postcurve check --all --pdf report.pdf example.com # the same report as a PDF (uses Edge or Chrome)
 postcurve check --cbom example.com > cbom.json    # CycloneDX 1.6 cryptographic bill of materials
 postcurve check --fail-on p256ca -f domains.txt   # exit status 1 if any domain chains to a P-256 CA
 postcurve discover --issuers example.com | postcurve check -f -
@@ -115,6 +116,7 @@ Browsers can build trust paths differently from a public root store, and results
 | `GET /api/keys?github=` / `gitlab=` / `email=` | Published SSH and PGP keys |
 | `GET /api/fix?server=&host=` | Fix steps (`ca=1`, `key=1`, `pq=1` to choose which) |
 | `GET /api/cbom?host=` | CycloneDX 1.6 CBOM |
+| `GET /api/report?host=` | Printable report (repeat `host` for up to 25 recent results; `print=1` opens the print dialog) |
 | `GET /api/attest?host=` | Ed25519-signed result (compact JWS) |
 | `GET /.well-known/jwks.json` | Public key for verifying signed results |
 | `GET /api/badge?host=` | SVG status badge |

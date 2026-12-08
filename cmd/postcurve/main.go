@@ -215,6 +215,8 @@ func cmdCheck(ctx context.Context, args []string) int {
 	asMD := fs.Bool("md", false, "print a Markdown report with an executive summary")
 	asHTML := fs.Bool("html", false, "print a printable HTML report")
 	asCBOM := fs.Bool("cbom", false, "print a CycloneDX 1.6 cryptographic bill of materials (CBOM)")
+	outFile := fs.String("out", "", "write the output to this file (UTF-8) instead of the screen")
+	pdfFile := fs.String("pdf", "", "save the report as a PDF to this file (uses Microsoft Edge or Google Chrome)")
 	conc := fs.Int("concurrency", 8, "domains checked at once")
 	failOn := fs.String("fail-on", "none", "exit with status 1 if any domain is: p256ca | warn | fail | none")
 	timeout := fs.Duration("timeout", 8*time.Second, "per-connection timeout")
@@ -226,6 +228,43 @@ func cmdCheck(ctx context.Context, args []string) int {
 	}
 	if *ssh || *ports || *vpn {
 		*domain = true
+	}
+	var htmlTemp string
+	if *pdfFile != "" {
+		*asHTML = true
+		f, err := os.CreateTemp("", "postcurve-*.html")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		htmlTemp = f.Name()
+		f.Close()
+		*outFile = htmlTemp
+		defer os.Remove(htmlTemp)
+	}
+	if *outFile != "" {
+		f, err := os.Create(*outFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		stdout := os.Stdout
+		os.Stdout = f
+		defer func() {
+			f.Close()
+			os.Stdout = stdout
+			if htmlTemp != "" {
+				if err := printPDF(htmlTemp, *pdfFile); err != nil {
+					fmt.Fprintln(os.Stderr, "Couldn't make the PDF:", err)
+					keep := strings.TrimSuffix(*pdfFile, ".pdf") + ".html"
+					if b, rerr := os.ReadFile(htmlTemp); rerr == nil && os.WriteFile(keep, b, 0o644) == nil {
+						fmt.Fprintln(os.Stderr, "Saved the report as", keep, "instead: open it in a browser and choose Print, then Save as PDF.")
+					}
+					return
+				}
+				fmt.Fprintln(os.Stderr, "Saved", *pdfFile)
+			}
+		}()
 	}
 	quiet := *asJSON || *asCSV || *asMD || *asHTML || *asCBOM
 

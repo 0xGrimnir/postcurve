@@ -807,6 +807,14 @@
       var bulk = t.getAttribute("data-kind") === "bulk";
       download(bulk ? "postcurve-report.md" : "postcurve-" + (lastOne.host || "chain") + ".md", bulk ? reportBulk() : reportOne(), "text/markdown");
     } else if (act === "print") {
+      var hosts = t.getAttribute("data-kind") === "bulk"
+        ? lastBulk.filter(function (s) { return s.verdict !== "error"; }).map(function (s) { return s.host; })
+        : (lastKind !== "chain" && lastOne && lastOne.host ? [lastOne.host] : []);
+      if (API && hosts.length) {
+        // The printable report comes from the API, laid out for paper.
+        window.open(API + "/api/report?" + hosts.map(function (h) { return "host=" + encodeURIComponent(h); }).join("&") + "&print=1", "_blank", "noopener");
+        return;
+      }
       out.querySelectorAll(".ledger details").forEach(function (d) { d.open = true; });
       window.print();
     } else if (act === "recheck") {

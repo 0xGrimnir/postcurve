@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -110,6 +111,7 @@ type server struct {
 
 	limCheck, limDomain, limBulk, limDiscover, limBadge, limForm, limKeys *limiter
 	signer                                                                *check.Signer
+	site                                                                  string // the website, linked from reports
 
 	checks    *cache[*check.Result]
 	domains   *cache[*check.DomainReport]
@@ -150,6 +152,7 @@ func main() {
 		ck:          ck,
 		origins:     map[string]bool{},
 		dataDir:     env("DATA_DIR", "./data"),
+		site:        env("SITE_URL", "https://postcurve.dev"),
 		admin:       os.Getenv("ADMIN_TOKEN"),
 		sem:         make(chan struct{}, 32),
 		heavy:       make(chan struct{}, 6),
@@ -186,6 +189,7 @@ func main() {
 	mux.HandleFunc("GET /api/keys", s.handleKeys)
 	mux.HandleFunc("GET /api/fix", s.handleFix)
 	mux.HandleFunc("GET /api/cbom", s.handleCBOM)
+	mux.HandleFunc("GET /api/report", s.handleReport)
 	mux.HandleFunc("GET /api/attest", s.handleAttest)
 	mux.HandleFunc("GET /api/jwks", s.handleJWKS)
 	mux.HandleFunc("GET /.well-known/jwks.json", s.handleJWKS)
@@ -735,6 +739,96 @@ func (s *server) handleCBOM(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="postcurve-`+res.Host+`.cdx.json"`)
 	writeJSON(w, 200, check.BuildCBOM([]*check.Result{res}, domains, "api"))
+}
+
+// handleReport serves the printable report for one host (checking it if
+// needed) or for up to maxBulk hosts from recent results. With print=1 the
+// page opens the print dialog, so the website's PDF button lands on it.
+func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	raw := q["host"]
+	if len(raw) == 0 || len(raw) > maxBulk {
+		reportError(w, 400, fmt.Sprintf("Give between 1 and %d sites.", maxBulk))
+		return
+	}
+	var results []*check.Result
+	if len(raw) == 1 {
+		res, ok := s.cachedOrCheck(htmlErrors{w}, r)
+		if !ok {
+			return
+		}
+		results = append(results, res)
+	} else {
+		seen := map[string]bool{}
+		for _, h := range raw {
+			n, err := check.NormalizeHost(h)
+			if err != nil || seen[n] {
+				continue
+			}
+			seen[n] = true
+			res, ok := s.checks.get(n)
+			if !ok {
+				res = &check.Result{Host: n, Verdict: "error", Summary: "Not in recent results.", Error: "Check this site again, then make the report."}
+			}
+			results = append(results, res)
+		}
+		if len(results) == 0 {
+			reportError(w, 400, "None of those look like site names.")
+			return
+		}
+	}
+	var domains []*check.DomainReport
+	for _, res := range results {
+		if d, ok := s.domains.get(res.Host); ok {
+			domains = append(domains, d)
+		}
+	}
+	page, err := check.ReportHTMLWith(results, domains, s.site, check.ReportOptions{AutoPrint: q.Get("print") == "1"})
+	if err != nil {
+		reportError(w, 500, "Couldn't build the report.")
+		return
+	}
+	setReportHeaders(w)
+	w.Write([]byte(page))
+}
+
+func setReportHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; script-src 'sha256-"+check.ReportScriptHash+"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+}
+
+// htmlErrors turns the JSON errors that shared helpers write into a small page,
+// since the report opens in a browser tab.
+type htmlErrors struct{ http.ResponseWriter }
+
+func (h htmlErrors) WriteHeader(code int) {
+	if code >= 400 {
+		h.ResponseWriter.Header().Set("Content-Type", "text/html; charset=utf-8")
+	}
+	h.ResponseWriter.WriteHeader(code)
+}
+
+func (h htmlErrors) Write(b []byte) (int, error) {
+	if strings.HasPrefix(h.ResponseWriter.Header().Get("Content-Type"), "text/html") {
+		var e struct{ Error string }
+		if json.Unmarshal(b, &e) == nil && e.Error != "" {
+			return h.ResponseWriter.Write([]byte(errorPage(e.Error)))
+		}
+	}
+	return h.ResponseWriter.Write(b)
+}
+
+func reportError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	w.Write([]byte(errorPage(msg)))
+}
+
+func errorPage(msg string) string {
+	return `<!doctype html><meta charset="utf-8"><title>PostCurve report</title><body style="font:15px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#1c1c1a"><h1 style="font:400 28px Georgia,serif">No report yet</h1><p>` + template.HTMLEscapeString(msg) + `</p></body>`
 }
 
 func (s *server) handleAttest(w http.ResponseWriter, r *http.Request) {

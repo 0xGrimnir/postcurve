@@ -35,6 +35,7 @@ PostCurve has two parts:
 | `ADMIN_TOKEN` | (none) | Bearer token for `GET /api/admin/interest` |
 | `TRUST_PROXY_HEADER` | (none) | A client-IP header set by the proxy in front of the API, which clients can't forge. Set to `Fly-Client-IP` on Fly (already in `fly.toml`). Leave it empty when the API is reached directly: rate limits then use the connection's own address. |
 | `API_ISSUER` | `https://api.postcurve.dev` | Issuer named in signed results |
+| `SITE_URL` | `https://postcurve.dev` | Website linked from printable reports |
 | `GITHUB_URL`, `GITLAB_URL` | github.com, gitlab.com | For key checks against GitHub Enterprise or self-managed GitLab |
 | `CT_SOURCE` | `https://crt.sh/` | Certificate Transparency search endpoint |
 | `POSTCURVE_RESOLVER` | from `/etc/resolv.conf` | DNS resolver for the DNSSEC queries |
